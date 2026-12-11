@@ -1,6 +1,7 @@
 # CPU + iGPU split prefill on unified memory: design notes
 
-Status: pre-RFC. Measurements are in `results\`; fill in the numbers before posting.
+Status: pre-RFC. Measurements are in `results\`. **Bottom line (Step 3): a tensor-parallel FFN split cuts
+prefill time by 16-25 % on this laptop; per-matmul row splitting / work-stealing does not pay off here.**
 
 ## Problem
 
@@ -82,7 +83,7 @@ Step 2 (`results\step2-20261211-173606`): 200 repeats per case, CPU -t 5
 - **Matmul-level speedup agrees with Step 1.** Perfect balancing would make ffn_up 1.56× faster than
   the iGPU alone, the same figure as Step 1's process-level ratio.
 
-## What the numbers say about the design (critical)
+## What Steps 1-2 suggested (partly overturned by Step 3, below)
 
 1. **A fixed split loses only ~5–6 % at the barrier** (estimate; it pairs independent samples by
    index and assumes time is linear in rows). That is real, but smaller than expected.
@@ -101,3 +102,72 @@ Step 2 (`results\step2-20261211-173606`): 200 repeats per case, CPU -t 5
 5. **Ceiling for prefill on this laptop: ~1.45–1.5×** (1.56 upper bound, minus a few % of tail and
    chunk overhead). It is worth an RFC only if the implementation fits inside ggml's scheduler
    without a new backend; that is the next thing to check in the code.
+
+## Step 1 rerun: is leaving a core for the driver worth it? (`results\step1-20261211-174909`)
+
+Concurrent with the CPU at -t 6: 214.6 + 151.6 = **366.2 t/s** (ratio 1.64) vs 353.6 t/s at -t 5.
+The iGPU only dropped from 218 to 215 t/s, so at the *process* level the spare core does not pay.
+Inside one process (Step 3) -t 5 and -t 6 give the same hybrid speed (ffn_tp 1.309x vs 1.299x),
+and -t 5 has less variance (min-max 11 ms vs 68 ms per ubatch). Either is fine; cores - 1 is
+the safer default, not a requirement.
+
+## Step 3: a real split, real weights, projected TTFT (`results\step3-t5-20261211-181914`, `step3-t6-...`)
+
+`tools\hybrid_prefill.cpp` loads every block matmul weight of the GGUF and runs the 196 matmuls of
+one 512-token ubatch in model order, split between the devices, with one barrier per matmul.
+
+Correctness (real weights, f64 reference from dequantized weights): iGPU and CPU are each within
+0.5-1.4 % of the reference, the same as today's single-device paths. The split FFN is *closer* to
+the f64 reference than iGPU-only (1.53e-2 vs 1.67e-2), so splitting costs no accuracy.
+
+Matmuls of one ubatch, steady state, median of 5 interleaved rounds (-t 5; -t 6 within 1 %):
+
+| schedule | ms | vs iGPU today |
+|---|--:|--:|
+| iGPU only, one graph per layer | 1910 | 1.00x |
+| iGPU only, a fence after every matmul | 1944 | 0.98x |
+| CPU only | 3442 | 0.55x |
+| row split, ratio per matrix (no transfers) | 1368 | 1.40x |
+| row split, one global ratio (no transfers) | 1369 | 1.40x |
+| row split, ratio 0.15 off | 1713 | 1.12x |
+| guided self-scheduling (no transfers) | 1490 | 1.28x |
+| guided, share 0.15 off | 1528 | 1.25x |
+| uniform work-stealing, 128-row tiles | 2219 | 0.86x |
+| row split + real activation transfers | 1602 | 1.19x |
+| guided + real activation transfers | 1690 | 1.13x |
+| **tensor-parallel FFN (all transfers included)** | **1459** | **1.31x** |
+
+Cold start (60 s idle, then the matmuls of a 4096-token prompt back to back): iGPU 15.2 s, ffn_tp
+11.7 s (1.30x). The boost window does not change the result.
+
+Projected prefill time = llama-bench iGPU prefill - iGPU matmul time + hybrid matmul time:
+
+| prompt | iGPU today | matmul share | row split + transfers | **ffn_tp** | **speedup** |
+|--:|--:|--:|--:|--:|--:|
+| 512 | 2.24 s | 85 % | 1.93 s | **1.79 s** | **1.25x** |
+| 1024 | 4.67 s | 82 % | 4.05 s | **3.77 s** | **1.24x** |
+| 2048 | 10.48 s | 73 % | 9.25 s | **8.68 s** | **1.21x** |
+| 4096 | 26.02 s | 59 % | 23.55 s | **22.42 s** | **1.16x** |
+
+## Verdict (critical)
+
+1. **Yes, TTFT gets better, by 16-25 %**, with a tensor-parallel FFN split, on this laptop and model.
+   That is below the 1.56x ceiling from Step 1, and it shrinks with prompt length because attention
+   (which stays on the iGPU) grows from 15 % to 41 % of prefill time between 512 and 4096 tokens.
+   For a 14k-token agent prompt expect ~1.1x. Prompt caching (issue #20697) helps far more there.
+2. **Per-matmul row splitting is the wrong design on single-channel UMA.** Moving activations between
+   devices costs ~250-490 ms per ubatch (~1.2 GB/ubatch over a bus the iGPU is already saturating),
+   which eats most of the gain. It also needs a full copy of every weight on both sides (2x memory on
+   an 8 GB machine). ffn_tp moves 2 x 3 MB per layer and each device holds only its own slice.
+3. **Work-stealing does not earn its keep.** With correct ratios a fixed split beats guided
+   scheduling (1.40x vs 1.28x) and uniform tiles are a loss (0.86x): small iGPU dispatches are
+   inefficient and the CPU straggler cost is only ~5 %. Guided scheduling is only better when the
+   ratio is badly wrong (1.25x vs 1.12x at 0.15 off). A one-time calibrated ratio per model/machine
+   is enough; one global ratio matches per-matrix tuning.
+4. **What an implementation needs:** load-time slicing of ffn_gate/ffn_up rows and ffn_down columns at
+   a 256-aligned split point, the CPU slice in CPU_REPACK, a CPU branch running concurrently with the
+   iGPU inside one ggml graph (the scheduler runs splits sequentially today), and one add of the two
+   partial sums. That is a scheduler-level change, not a kernel tweak.
+5. **Opportunity cost.** The iGPU prefill matmuls run at 15-35 % of Vega 7 fp16 peak (BASELINE.md).
+   A kernel improvement there speeds up every prompt with no scheduler change, and probably beats
+   +20 %. Do that first; propose ffn_tp afterwards with these numbers.

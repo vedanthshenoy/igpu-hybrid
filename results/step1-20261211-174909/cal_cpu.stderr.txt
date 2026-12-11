@@ -1,0 +1,7 @@
+load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-cpu\ggml-rpc.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-cpu\ggml-cpu-haswell.dll
+llama-bench: benchmark 1/1: starting
+llama-bench: benchmark 1/1: warmup prompt run
+llama-bench: benchmark 1/1: prompt run 1/3
+llama-bench: benchmark 1/1: prompt run 2/3
+llama-bench: benchmark 1/1: prompt run 3/3

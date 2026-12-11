@@ -1,7 +1,9 @@
 # igpu-hybrid
 
-Can llama.cpp prefill run faster by splitting each matmul between the CPU and the iGPU on a
-unified-memory laptop? This project measures the ceiling and the costs before any RFC is written.
+Can llama.cpp prefill (time to first token) run faster by splitting the work between the CPU and the
+iGPU on a unified-memory laptop? This project measures the ceiling, the costs, and a real split
+before any RFC is written. Short answer: yes, by 16-25 % with a tensor-parallel FFN split
+(see `notes\rfc-design.md`).
 
 Machine: Ryzen 5 5600H (6C/12T) + Vega 7 iGPU (`Vulkan0`), 8 GB single-channel DDR4-3200.
 Binaries and model come from `C:\Users\buzzv\igpu-lab` (llama.cpp b13083 prebuilt, Qwen2.5-1.5B Q4_K_M).
@@ -42,6 +44,17 @@ llama.cpp build).
   (1-element op), one full matmul and one 256-row tile on each device, 200 repeats each. It
   reports the median, p90, p99 and **p99/median** (the straggler cost). It also runs both devices
   at once and estimates the barrier loss of a fixed split ratio.
+
+## Step 3: real split with real weights, projected TTFT - `scripts\step3-ttft.ps1`
+
+`tools\hybrid_prefill.cpp` loads every block matmul weight from the GGUF and runs one ubatch of
+prefill matmuls split between the CPU and the iGPU under 12 schedules (row splits, guided and
+uniform work-stealing, with and without real activation transfers, and a tensor-parallel FFN).
+It checks correctness against an f64 reference and times cold-start bursts and steady-state rounds.
+The script combines that with llama-bench prefill times to project TTFT at 512-4096 tokens.
+
+**Result: a tensor-parallel FFN split cuts prefill time by 1.25x at 512 tokens and 1.16x at 4096,
+with no accuracy loss. Per-matmul row splitting loses most of its gain to activation transfers.**
 
 ## Design notes
 
