@@ -16,6 +16,8 @@ clang++ -O2 -std=c++17 -Wall "%HERE%mm_bench.cpp" -I"%LAB%\llama.cpp\ggml\includ
   "%LAB%\llama.cpp\build\ggml\src\ggml.lib" "%LAB%\llama.cpp\build\ggml\src\ggml-base.lib" -o "%HERE%bin\mm_bench.exe" || exit /b 1
 clang++ -O2 -std=c++17 -Wall -D_CRT_SECURE_NO_WARNINGS "%HERE%hybrid_prefill.cpp" -I"%LAB%\llama.cpp\ggml\include" ^
   "%LAB%\llama.cpp\build\ggml\src\ggml.lib" "%LAB%\llama.cpp\build\ggml\src\ggml-base.lib" -o "%HERE%bin\hybrid_prefill.exe" || exit /b 1
+clang++ -O2 -std=c++17 -Wall -D_CRT_SECURE_NO_WARNINGS "%HERE%mm_tune.cpp" -I"%LAB%\llama.cpp\ggml\include" ^
+  "%LAB%\llama.cpp\build\ggml\src\ggml.lib" "%LAB%\llama.cpp\build\ggml\src\ggml-base.lib" -o "%HERE%bin\mm_tune.exe" || exit /b 1
 rem the core DLLs must sit next to the exe; backends (CPU variants, Vulkan, libomp) load from bin-vulkan
 copy /y "%LAB%\bin-vulkan\ggml.dll" "%HERE%bin\" >nul
 copy /y "%LAB%\bin-vulkan\ggml-base.dll" "%HERE%bin\" >nul

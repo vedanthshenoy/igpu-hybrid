@@ -3,7 +3,8 @@
 Can llama.cpp prefill (time to first token) run faster by splitting the work between the CPU and the
 iGPU on a unified-memory laptop? This project measures the ceiling, the costs, and a real split
 before any RFC is written. Short answer: yes, by 16-25 % with a tensor-parallel FFN split
-(see `notes\rfc-design.md`).
+(see `notes\rfc-design.md`). Tuning the iGPU matmul tiles alone does better: **1.22-1.34x faster
+prefill** with identical output (Step 4).
 
 Machine: Ryzen 5 5600H (6C/12T) + Vega 7 iGPU (`Vulkan0`), 8 GB single-channel DDR4-3200.
 Binaries and model come from `C:\Users\buzzv\igpu-lab` (llama.cpp b13083 prebuilt, Qwen2.5-1.5B Q4_K_M).
@@ -56,7 +57,49 @@ The script combines that with llama-bench prefill times to project TTFT at 512-4
 **Result: a tensor-parallel FFN split cuts prefill time by 1.25x at 512 tokens and 1.16x at 4096,
 with no accuracy loss. Per-matmul row splitting loses most of its gain to activation transfers.**
 
+## Step 4: iGPU matmul kernel tuning - `scripts\step4-*.ps1`
+
+The Vega 7 iGPU ran prefill matmuls at ~630 GFLOPS with llama.cpp's generic tile. A small dev patch
+(`patches\ggml-vulkan-wt-override.patch`, against b13083) lets the matmul tile shapes be set from
+environment variables, so they can be swept without rebuilding shaders. Result:
+
+- **Medium tile:** llama.cpp's own GCN tile (`256,64,64,32,16,16,2,2,2,1,16`), which it enables only on
+  the Linux RADV driver, is 1.7-2.0x faster here on every K=1536 matmul.
+- **Large tile for large K:** ffn_down (K=8960) is bound by re-reading its f32 input. A 128x128 tile
+  (`256,128,128,32,64,64,2,4,4,1,64`) used only for K >= 4096 makes it 1.24-1.42x faster.
+- All prefill matmuls together: 2061 ms -> 1302 ms per 512-token ubatch (**1.58x**, 631 -> 998 GFLOPS).
+
+End-to-end, llama-bench on the iGPU (`-ub 512 -fa 1`, medians of 3 alternating rounds x 3 reps):
+
+| prompt tokens | default t/s | tuned t/s | speedup | TTFT default | TTFT tuned |
+|--:|--:|--:|--:|--:|--:|
+| 512 | 218.7 | 292.8 | **1.34x** | 2.34 s | 1.75 s |
+| 1024 | 211.8 | 281.9 | **1.33x** | 4.84 s | 3.63 s |
+| 2048 | 188.8 | 243.4 | **1.29x** | 10.85 s | 8.42 s |
+| 4096 | 152.1 | 186.3 | **1.22x** | 26.93 s | 21.98 s |
+| decode (tg64) | 17.39 | 17.23 | 0.99x | | |
+
+Correctness: `test-backend-ops -o MUL_MAT` passes 2928/2928 with the tuned tiles, and perplexity is
+identical (12.0537 on both sides, 24 x 512 tokens). Decode uses a different kernel and is unchanged.
+
+To reproduce: apply the patch to llama.cpp b13083, build `ggml-vulkan.dll` (`igpu-lab\scripts\build.cmd`),
+then set
+`GGML_VK_WT_M=256,64,64,32,16,16,2,2,2,1,16`, `GGML_VK_WT_L=256,128,128,32,64,64,2,4,4,1,64` and
+`GGML_VK_WT_L_MIN_K=4096` before running llama.cpp.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\step4-tile-sweep.ps1 -Set tall -Rounds 2   # micro-benchmark sweep
+powershell -ExecutionPolicy Bypass -File scripts\step4-e2e.ps1                              # llama-bench A/B, ~20 min
+powershell -ExecutionPolicy Bypass -File scripts\step4-ppl.ps1                              # perplexity A/B
+```
+
+Caveat: measured on one machine and one driver (AMD 31.0.12044). In 2025 a Ryzen 5700U user reported
+the GCN tile slower on the Windows driver of that time, which is why llama.cpp turned it off there.
+More GCN/Vega machines need to be measured before this goes upstream.
+
 ## Design notes
 
 `notes\rfc-design.md`: the design options, all measurements, and the verdict. A tensor-parallel FFN
 split with a once-calibrated ratio beats per-matmul row splitting and work-stealing on this hardware.
+Step 4 (kernel tiles) gives more than the split and should land first; the split's gain must be
+re-measured on top of the tuned kernels.

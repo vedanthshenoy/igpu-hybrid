@@ -1,0 +1,334 @@
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.587 ms  min    3.471  max    4.612    673.4 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.896 ms  min    0.879  max    0.968    449.3 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    0.980 ms  min    0.926  max    1.412    410.9 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   21.497 ms  min   20.276  max   22.503    655.6 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   21.241 ms  min   20.925  max   21.893    663.5 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   23.749 ms  min   22.520  max   24.670    593.4 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2085.9 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,64,64,32,16,16,2,2,2,1,16
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    2.243 ms  min    2.131  max    2.992   1077.3 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.475 ms  min    0.459  max    0.541    847.7 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    0.523 ms  min    0.504  max    0.669    770.0 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   12.871 ms  min   11.659  max   13.179   1094.9 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   13.953 ms  min   12.403  max   15.752   1010.0 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   19.509 ms  min   17.155  max   27.769    722.4 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 1342.1 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,128,64,32,64,32,2,4,2,1,64
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.832 ms  min    3.651  max    4.789    630.5 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.924 ms  min    0.908  max    0.933    435.9 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    0.987 ms  min    0.976  max    1.102    408.1 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   21.573 ms  min   21.015  max   22.947    653.3 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   22.608 ms  min   22.170  max   23.281    623.4 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   24.794 ms  min   24.342  max   25.383    568.4 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2138.9 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,128,64,32,32,16,2,2,2,1,16
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.807 ms  min    3.598  max    4.882    634.5 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.891 ms  min    0.885  max    0.960    451.9 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    0.949 ms  min    0.929  max    1.857    424.1 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   21.617 ms  min   20.738  max   22.504    651.9 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   21.655 ms  min   21.300  max   22.491    650.8 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   24.786 ms  min   24.013  max   25.142    568.6 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2124.7 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,128,128,32,64,64,2,4,4,1,64
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.130 ms  min    3.063  max    4.359    772.0 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.998 ms  min    0.964  max    1.131    403.5 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    1.014 ms  min    1.002  max    1.177    397.2 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   18.016 ms  min   17.431  max   19.787    782.3 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   17.851 ms  min   17.654  max   18.004    789.5 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   19.013 ms  min   18.808  max   20.073    741.2 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 1756.3 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,256,64,32,128,32,2,4,4,1,64
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.711 ms  min    3.483  max    4.403    651.0 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    1.125 ms  min    1.097  max    1.186    358.1 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    1.210 ms  min    1.171  max    1.458    332.7 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   20.287 ms  min   20.145  max   21.238    694.7 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   20.817 ms  min   20.515  max   21.174    677.0 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   23.622 ms  min   22.820  max   24.420    596.6 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2030.2 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=512,128,128,32,32,16,2,2,2,1,16
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    4.283 ms  min    4.019  max    5.795    564.1 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    1.244 ms  min    1.160  max    1.661    323.7 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    1.150 ms  min    1.091  max    1.831    350.1 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   24.962 ms  min   24.218  max   25.208    564.6 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   24.467 ms  min   24.303  max   25.249    576.0 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   23.703 ms  min   22.501  max   25.231    594.6 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2380.4 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,64,64,32,16,16,2,2,2,1,16
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    2.282 ms  min    2.184  max    3.227   1058.7 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.530 ms  min    0.474  max    1.090    759.0 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    0.624 ms  min    0.542  max    1.304    645.8 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   12.772 ms  min   11.647  max   13.359   1103.4 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   14.539 ms  min   12.327  max   15.498    969.3 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   16.397 ms  min   14.237  max   21.037    859.5 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 1307.1 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,128,64,32,64,32,2,4,2,1,64
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.779 ms  min    3.664  max    4.633    639.3 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.934 ms  min    0.911  max    1.095    431.3 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    1.040 ms  min    0.979  max    2.021    387.2 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   21.526 ms  min   21.331  max   22.315    654.7 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   22.463 ms  min   22.157  max   22.798    627.4 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   24.963 ms  min   24.378  max   25.605    564.6 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2134.8 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,128,64,32,32,16,2,2,2,1,16
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.663 ms  min    3.601  max    4.698    659.6 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.899 ms  min    0.886  max    0.963    447.7 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    1.009 ms  min    0.940  max    1.941    399.1 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   21.117 ms  min   20.852  max   22.381    667.4 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   21.818 ms  min   21.531  max   22.030    645.9 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   24.824 ms  min   23.780  max   25.220    567.7 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2092.6 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,128,128,32,64,64,2,4,4,1,64
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.254 ms  min    3.129  max    4.488    742.4 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    1.043 ms  min    0.982  max    1.056    385.9 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    1.080 ms  min    1.016  max    1.942    372.9 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   17.605 ms  min   17.406  max   17.948    800.5 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   17.821 ms  min   17.580  max   18.000    790.8 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   18.928 ms  min   18.752  max   19.863    744.6 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 1741.5 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=256,256,64,32,128,32,2,4,4,1,64
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    3.562 ms  min    3.447  max    4.404    678.2 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    1.197 ms  min    1.110  max    2.031    336.3 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    1.239 ms  min    1.179  max    1.274    324.9 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   20.284 ms  min   20.085  max   21.196    694.8 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   20.829 ms  min   20.438  max   21.634    676.6 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   23.369 ms  min   22.883  max   24.607    603.1 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2021.8 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+ggml_vulkan: GGML_VK_WT_M=512,128,128,32,32,16,2,2,2,1,16
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    4.364 ms  min    4.143  max    5.430    553.6 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    1.256 ms  min    1.204  max    2.793    320.6 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    1.202 ms  min    1.063  max    1.748    334.9 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   26.678 ms  min   25.122  max   27.619    528.3 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   25.755 ms  min   24.534  max   27.023    547.2 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   25.844 ms  min   23.602  max   32.857    545.3 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2530.3 worst_rel_rms 1.37e-02
+
+mm_tune.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\igpu-hybrid\scripts\step4-tile-sweep.ps1:90 char:16
++ ...      $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+device Vulkan0: AMD Radeon(TM) Graphics
+RESULT attn_qo   q4_K k=1536  n=1536  ub=512  med    4.064 ms  min    3.705  max    5.157    594.5 GFLOPS  rel_rms 5.73e-03 rel_max 5.47e-02
+RESULT attn_kv   q4_K k=1536  n=256   ub=512  med    0.885 ms  min    0.856  max    1.313    454.7 GFLOPS  rel_rms 5.78e-03 rel_max 5.00e-02
+RESULT attn_v6   q6_K k=1536  n=256   ub=512  med    0.936 ms  min    0.917  max    0.938    430.3 GFLOPS  rel_rms 5.68e-03 rel_max 4.42e-02
+RESULT ffn_gu    q4_K k=1536  n=8960  ub=512  med   21.068 ms  min   20.410  max   22.280    668.9 GFLOPS  rel_rms 5.70e-03 rel_max 4.85e-02
+RESULT ffn_down  q4_K k=8960  n=1536  ub=512  med   21.279 ms  min   20.898  max   23.253    662.3 GFLOPS  rel_rms 1.37e-02 rel_max 1.32e-01
+RESULT ffn_down6 q6_K k=8960  n=1536  ub=512  med   27.010 ms  min   23.762  max   28.752    521.8 GFLOPS  rel_rms 1.37e-02 rel_max 1.04e-01
+TOTAL matmul_ms_per_ubatch 2133.7 worst_rel_rms 1.37e-02
+

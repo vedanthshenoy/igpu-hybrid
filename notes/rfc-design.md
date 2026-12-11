@@ -171,3 +171,72 @@ Projected prefill time = llama-bench iGPU prefill - iGPU matmul time + hybrid ma
 5. **Opportunity cost.** The iGPU prefill matmuls run at 15-35 % of Vega 7 fp16 peak (BASELINE.md).
    A kernel improvement there speeds up every prompt with no scheduler change, and probably beats
    +20 %. Do that first; propose ffn_tp afterwards with these numbers.
+
+## Step 4: iGPU matmul kernel tuning (done first, as the verdict above recommends)
+
+The prefill matmuls on Vega 7 (Windows AMD driver, no int dot, no matrix cores) use the generic
+`mul_mm` shader with the medium tile `128,64,64,32,64,32,2,4,2,1,64`
+(BLOCK_SIZE, BM, BN, BK, WM, WN, WMITER, TM, TN, TK, WARP). The large tile is off for AMD without
+coopmat. llama.cpp has a GCN-tuned medium tile `256,64,64,32,16,16,2,2,2,1,16` (PR #13016, 2025), but
+it is applied only on the open-source RADV driver: a Ryzen 5700U (gfx90c, same iGPU family) user
+measured it slower on the AMD Windows driver of that time.
+
+Method:
+- `patches\ggml-vulkan-wt-override.patch` (against b13083) adds dev-only env knobs:
+  `GGML_VK_WT_{S,M,L}` replace a warptile (spec constants, no shader rebuild), `GGML_VK_WT_L` also enables
+  the large tile, and `GGML_VK_WT_L_MIN_K` uses the large tile only when K >= that value
+  (the tile selector now receives K).
+- `tools\mm_tune.cpp` + `scripts\step4-tile-sweep.ps1`: the six prefill matmul shapes, f64 reference check,
+  configs interleaved across rounds.
+- `GGML_VK_PERF_LOGGER=1` per-op timings inside the real model.
+- `scripts\step4-e2e.ps1`: llama-bench, default vs tuned, alternating, 3 rounds x 3 reps.
+- `scripts\step4-ppl.ps1`: perplexity, default vs tuned. `test-backend-ops -o MUL_MAT` for correctness.
+
+Findings:
+1. The GCN tile (256 threads, 16 outputs per thread) is 1.7-2.0x faster on every K=1536 matmul.
+   Taller tiles with 32-64 outputs per thread were slower or equal; the warp layout inside the
+   256-thread 64x64 tile does not matter (all within 2 %).
+2. It does not help ffn_down (K=8960) inside the model. That matmul re-reads an 18 MB f32 activation
+   once per 64-row tile (~440 MB per call) and is bandwidth-bound. A 128x128 tile
+   (`256,128,128,32,64,64,2,4,4,1,64`) halves that traffic and gives 1.24x (q4_K) / 1.42x (q6_K).
+   llama.cpp's stock large tile (`128,128,128,...`, 128 outputs per thread) is 2x slower here.
+3. Measurement trap: putting several independent matmuls in one graph lets ggml-vulkan overlap them,
+   which made the GCN tile look 1.6x faster on ffn_down too. Only the in-model profile and llama-bench
+   are trusted; the micro-benchmark now defaults to one matmul per graph.
+
+Per-shape matmul time in the real model (pp512, perf logger, ms per call):
+
+| matmul | calls/ubatch | default | tuned | speedup | GFLOPS default -> tuned |
+|---|--:|--:|--:|--:|--:|
+| attn q/o q4_K 1536x1536 | 56 | 3.75 | 2.20 | 1.71x | 645 -> 1100 |
+| attn k/v q4_K 1536x256 | 42 | 0.84 | 0.42 | 1.99x | 479 -> 952 |
+| attn v q6_K 1536x256 | 14 | 0.87 | 0.45 | 1.94x | 465 -> 900 |
+| ffn gate/up q4_K 1536x8960 | 54 | 21.26 | 12.23 | 1.74x | 663 -> 1152 |
+| ffn down q4_K 8960x1536 | 14 | 21.95 | 17.76 | 1.24x | 642 -> 794 |
+| ffn down q6_K 8960x1536 | 13 | 26.78 | 18.87 | 1.42x | 526 -> 747 |
+| **all prefill matmuls** | | **2061 ms** | **1302 ms** | **1.58x** | **631 -> 998** |
+
+End-to-end (`results\step4e2e-20261212-000841`, llama-bench -ub 512 -fa 1, medians of 3 alternating rounds):
+
+| prompt | default t/s | tuned t/s | speedup | TTFT default | TTFT tuned |
+|--:|--:|--:|--:|--:|--:|
+| 512 | 218.7 | 292.8 | 1.34x | 2.34 s | 1.75 s |
+| 1024 | 211.8 | 281.9 | 1.33x | 4.84 s | 3.63 s |
+| 2048 | 188.8 | 243.4 | 1.29x | 10.85 s | 8.42 s |
+| 4096 | 152.1 | 186.3 | 1.22x | 26.93 s | 21.98 s |
+| decode tg64 | 17.39 | 17.23 | 0.99x (unchanged path) | | |
+
+Every one of the 12 paired prefill runs favours the tuned tiles. Correctness: 2928/2928
+`test-backend-ops -o MUL_MAT` cases pass with the tuned tiles (same as default), and perplexity
+(llama.cpp docs, 24 x 512 tokens) is 12.0537 +/- 0.470 on both sides, identical to 4 decimals.
+
+Verdict:
+- Kernel tuning alone gives 1.22-1.34x TTFT, more than the CPU+iGPU split (1.16-1.25x), with no
+  scheduler change and no extra memory. Matmuls now run at ~1.0 TFLOPS (~30 % of Vega 7 fp16 peak).
+- The two gains do not simply multiply: with faster iGPU matmuls the CPU's share of an ffn_tp split
+  shrinks. Re-run Step 3 against the tuned DLL before proposing ffn_tp.
+- Upstream path: enable the GCN medium tile on the AMD proprietary driver for GCN, and pick the large
+  128x128 tile for large K. Both need measurements on more GCN chips and drivers first (the 2025
+  regression report came from this iGPU family), so this is an issue/discussion first, not a PR.
+- Remaining headroom: ffn_down is now bandwidth-bound on f32 activations. Converting B to f16 once per
+  matmul (as the coopmat path does) would halve that traffic.
