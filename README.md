@@ -58,5 +58,5 @@ with no accuracy loss. Per-matmul row splitting loses most of its gain to activa
 
 ## Design notes
 
-`notes\rfc-design.md`: why to use work-stealing over row tiles instead of a fixed split ratio, and
-the open questions the measurements have to answer.
+`notes\rfc-design.md`: the design options, all measurements, and the verdict. A tensor-parallel FFN
+split with a once-calibrated ratio beats per-matmul row splitting and work-stealing on this hardware.
