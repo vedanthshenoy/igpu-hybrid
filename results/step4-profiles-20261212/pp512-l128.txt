@@ -1,0 +1,23 @@
+Vulkan Timings:
+ADD: 139 x 285.623 us = 39701.7 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,512,2,1),  v(128,512,2,1),  m(512,512,1,1): 28 x 9246 us = 
+258888 us (174.196 GFLOPS/s)
+GET_ROWS: 2 x 5.08 us = 10.16 us
+GLU: 28 x 2707.62 us = 75813.4 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 3104 us = 173824 us (778.071 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17365 us = 243109 us (811.523 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 911.916 us = 38300.5 us (441.403 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 17221.9 us = 929982 us (818.045 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18803.3 us = 244444 us (749.445 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 955.474 us = 13376.6 us (421.28 GFLOPS/s)
+MUL_MAT_ADD MUL_MAT_VEC q6_K m=1536 n=1 k=8960: 1 x 540.52 us = 540.52 us (50.9206 GFLOPS/s)
+MUL_MAT_VEC q4_K m=8960 n=1 k=1536: 2 x 487.12 us = 974.24 us (56.4874 GFLOPS/s)
+MUL_MAT_VEC q6_K m=151936 n=1 k=1536: 1 x 9410.64 us = 9410.64 us (49.5817 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,1,1,1): 2 x 18.46 us = 36.92 us
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 357.326 us = 19653 us
+ROPE: 28 x 388.797 us = 10886.3 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 65.865 us = 1844.24 us
+SET_ROWS: 28 x 41.487 us = 1161.64 us
+Total time: 2.06196e+06 us.
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | Vulkan     |  99 |       1 |   1 | Vulkan0      |           pp512 |        243.67 ? 4.50 |
+build: 866dc60a3 (13083)

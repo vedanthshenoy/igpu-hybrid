@@ -30,10 +30,10 @@ using clk = std::chrono::steady_clock;
 
 static void die(const char * m) { fprintf(stderr, "error: %s\n", m); exit(1); }
 
-struct Shape { const char * name; ggml_type type; int k, n, count; };
+struct Shape { std::string name; ggml_type type; int k, n, count; };
 
-// Qwen2.5-1.5B Q4_K_M, 28 layers. q4_K/q6_K mix as llama.cpp's perf logger showed it.
-static const Shape SHAPES[] = {
+// Default set: Qwen2.5-1.5B Q4_K_M, 28 layers. q4_K/q6_K mix as llama.cpp's perf logger showed it.
+static const std::vector<Shape> QWEN15_SHAPES = {
     { "attn_qo",   GGML_TYPE_Q4_K, 1536, 1536, 56 },
     { "attn_kv",   GGML_TYPE_Q4_K, 1536,  256, 42 },
     { "attn_v6",   GGML_TYPE_Q6_K, 1536,  256, 14 },
@@ -42,9 +42,27 @@ static const Shape SHAPES[] = {
     { "ffn_down6", GGML_TYPE_Q6_K, 8960, 1536, 14 },
 };
 
+// Llama-2-7B Q3_K_L, 32 layers: q3_K except attn_v, attn_output and ffn_down in q5_K.
+static const std::vector<Shape> LLAMA2_7B_SHAPES = {
+    { "attn_qk",   GGML_TYPE_Q3_K,  4096,  4096, 64 },
+    { "attn_vo5",  GGML_TYPE_Q5_K,  4096,  4096, 64 },
+    { "ffn_gu",    GGML_TYPE_Q3_K,  4096, 11008, 64 },
+    { "ffn_down5", GGML_TYPE_Q5_K, 11008,  4096, 32 },
+};
+
+static ggml_type parse_type(const std::string & s) {
+    for (int t = 0; t < GGML_TYPE_COUNT; t++) {
+        const char * nm = ggml_type_name((ggml_type) t);
+        if (nm && s == nm) return (ggml_type) t;
+    }
+    die("unknown type");
+    return GGML_TYPE_F32;
+}
+
 int main(int argc, char ** argv) {
     std::string dir = "C:\\Users\\buzzv\\igpu-lab\\bin-dev", dev_name = "Vulkan0", only;
     int ub = 512, nodes = 1, reps = 10, warmup = 2, check_rows = 48;
+    std::vector<Shape> shapes = QWEN15_SHAPES, custom;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&]() -> const char * { if (i + 1 >= argc) die(("missing value for " + a).c_str()); return argv[++i]; };
@@ -56,8 +74,16 @@ int main(int argc, char ** argv) {
         else if (a == "--warmup") warmup = atoi(next());
         else if (a == "--check-rows") check_rows = atoi(next());
         else if (a == "--only") only = next();
-        else { fprintf(stderr, "usage: mm_tune [--dir backends] [--dev Vulkan0] [--ub 512] [--nodes 4] [--reps 10] [--warmup 2] [--check-rows 48] [--only name]\n"); return 2; }
+        else if (a == "--set") { std::string v = next(); if (v == "qwen1.5b") shapes = QWEN15_SHAPES; else if (v == "llama2-7b") shapes = LLAMA2_7B_SHAPES; else die("--set qwen1.5b|llama2-7b"); }
+        else if (a == "--shape") {
+            // name:type:k:n:count
+            char nm[64], ty[16]; int k, n, c;
+            if (sscanf(next(), "%63[^:]:%15[^:]:%d:%d:%d", nm, ty, &k, &n, &c) != 5) die("--shape name:type:k:n:count");
+            custom.push_back({ nm, parse_type(ty), k, n, c });
+        }
+        else { fprintf(stderr, "usage: mm_tune [--dir backends] [--dev Vulkan0] [--ub 512] [--nodes 1] [--reps 10] [--warmup 2] [--check-rows 48] [--only name] [--set qwen1.5b|llama2-7b] [--shape name:type:k:n:count]...\n"); return 2; }
     }
+    if (!custom.empty()) shapes = custom;
 
     ggml_backend_load_all_from_path(dir.c_str());
     ggml_backend_dev_t dev = ggml_backend_dev_by_name(dev_name.c_str());
@@ -68,7 +94,7 @@ int main(int argc, char ** argv) {
 
     double total_ms = 0, worst_rel = 0;
     std::mt19937 rng(1234);
-    for (const Shape & s : SHAPES) {
+    for (const Shape & s : shapes) {
         if (!only.empty() && only != s.name) continue;
         ggml_init_params p = { ggml_tensor_overhead() * (4 + 2 * nodes) + ggml_graph_overhead(), nullptr, true };
         ggml_context * ctx = ggml_init(p);
@@ -131,7 +157,7 @@ int main(int argc, char ** argv) {
         const double rel_rms = std::sqrt(err_ss / cnt) / ref_rms, rel_max = err_max / ref_rms;
         worst_rel = std::max(worst_rel, rel_rms);
         printf("RESULT %-9s %-4s k=%-5d n=%-5d ub=%d  med %8.3f ms  min %8.3f  max %8.3f  %7.1f GFLOPS  rel_rms %.2e rel_max %.2e\n",
-               s.name, ggml_type_name(s.type), s.k, s.n, ub, med, t.front(), t.back(), gflops, rel_rms, rel_max);
+               s.name.c_str(), ggml_type_name(s.type), s.k, s.n, ub, med, t.front(), t.back(), gflops, rel_rms, rel_max);
         total_ms += med * s.count;
         ggml_backend_buffer_free(buf);
         ggml_free(ctx);

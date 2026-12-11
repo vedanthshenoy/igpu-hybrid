@@ -65,8 +65,9 @@ environment variables, so they can be swept without rebuilding shaders. Result:
 
 - **Medium tile:** llama.cpp's own GCN tile (`256,64,64,32,16,16,2,2,2,1,16`), which it enables only on
   the Linux RADV driver, is 1.7-2.0x faster here on every K=1536 matmul.
-- **Large tile for large K:** ffn_down (K=8960) is bound by re-reading its f32 input. A 128x128 tile
-  (`256,128,128,32,64,64,2,4,4,1,64`) used only for K >= 4096 makes it 1.24-1.42x faster.
+- **Large tile for very large K:** with the medium tile, ffn_down (K=8960) is fast in isolation but slow
+  and erratic under sustained load. A 128x128 tile (`256,128,128,32,64,64,2,4,4,1,64`) used only for
+  K >= 8192 makes it 1.24-1.42x faster and stable. (At K=4096 the large tile is slower; see below.)
 - All prefill matmuls together: 2061 ms -> 1302 ms per 512-token ubatch (**1.58x**, 631 -> 998 GFLOPS).
 
 End-to-end, llama-bench on the iGPU (`-ub 512 -fa 1`, medians of 3 alternating rounds x 3 reps):
@@ -85,13 +86,25 @@ identical (12.0537 on both sides, 24 x 512 tokens). Decode uses a different kern
 To reproduce: apply the patch to llama.cpp b13083, build `ggml-vulkan.dll` (`igpu-lab\scripts\build.cmd`),
 then set
 `GGML_VK_WT_M=256,64,64,32,16,16,2,2,2,1,16`, `GGML_VK_WT_L=256,128,128,32,64,64,2,4,4,1,64` and
-`GGML_VK_WT_L_MIN_K=4096` before running llama.cpp.
+`GGML_VK_WT_L_MIN_K=8192` before running llama.cpp. (The end-to-end run used 4096; for this model the
+two thresholds route every matmul the same way, since its K is 1536 or 8960.)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\step4-tile-sweep.ps1 -Set tall -Rounds 2   # micro-benchmark sweep
+powershell -ExecutionPolicy Bypass -File scripts\step4-tile-sweep.ps1 -Set policy -ShapeSet llama2-7b -Rounds 3
 powershell -ExecutionPolicy Bypass -File scripts\step4-e2e.ps1                              # llama-bench A/B, ~20 min
 powershell -ExecutionPolicy Bypass -File scripts\step4-ppl.ps1                              # perplexity A/B
 ```
+
+Other shapes: the matmul shapes and quant types of Llama-2-7B Q3_K_L (q3_K/q5_K, K=4096 and 11008),
+run through `mm_tune --set llama2-7b`, show the same pattern: all prefill matmuls 1.46x faster with the
+GCN tile plus the large tile at K >= 8192 (1.41x with the GCN tile alone). The large tile at K=4096
+makes them slower, which is why the threshold is 8192. Micro-benchmark only: the 3.4 GB model does not
+fit in this machine's free RAM for an end-to-end run.
+
+Tried and rejected: converting the activations to f16 before the matmul (the path coopmat GPUs use) to
+halve their memory traffic. It made ffn_down 1.13-1.17x slower, so that matmul is not limited by
+activation bandwidth.
 
 Caveat: measured on one machine and one driver (AMD 31.0.12044). In 2025 a Ryzen 5700U user reported
 the GCN tile slower on the Windows driver of that time, which is why llama.cpp turned it off there.

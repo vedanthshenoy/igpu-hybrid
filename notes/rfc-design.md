@@ -184,8 +184,9 @@ measured it slower on the AMD Windows driver of that time.
 Method:
 - `patches\ggml-vulkan-wt-override.patch` (against b13083) adds dev-only env knobs:
   `GGML_VK_WT_{S,M,L}` replace a warptile (spec constants, no shader rebuild), `GGML_VK_WT_L` also enables
-  the large tile, and `GGML_VK_WT_L_MIN_K` uses the large tile only when K >= that value
-  (the tile selector now receives K).
+  the large tile, `GGML_VK_WT_L_MIN_K` uses the large tile only when K >= that value
+  (the tile selector now receives K), and `GGML_VK_F16_B=<min K>` converts the activations to f16 first
+  (creates the quant x f16 pipelines that only coopmat devices get today).
 - `tools\mm_tune.cpp` + `scripts\step4-tile-sweep.ps1`: the six prefill matmul shapes, f64 reference check,
   configs interleaved across rounds.
 - `GGML_VK_PERF_LOGGER=1` per-op timings inside the real model.
@@ -196,9 +197,13 @@ Findings:
 1. The GCN tile (256 threads, 16 outputs per thread) is 1.7-2.0x faster on every K=1536 matmul.
    Taller tiles with 32-64 outputs per thread were slower or equal; the warp layout inside the
    256-thread 64x64 tile does not matter (all within 2 %).
-2. It does not help ffn_down (K=8960) inside the model. That matmul re-reads an 18 MB f32 activation
-   once per 64-row tile (~440 MB per call) and is bandwidth-bound. A 128x128 tile
-   (`256,128,128,32,64,64,2,4,4,1,64`) halves that traffic and gives 1.24x (q4_K) / 1.42x (q6_K).
+2. It does not help ffn_down (K=8960) inside the model. In isolation the GCN tile is fast on ffn_down
+   on average but erratic (12-18 ms run to run); inside the model, under sustained load, it is 23.7 ms.
+   The 128x128 tile (`256,128,128,32,64,64,2,4,4,1,64`) is a steady 17.5-18.8 ms in both settings:
+   1.24x (q4_K) / 1.42x (q6_K) over default in the model. My first explanation (bandwidth for
+   re-reading the f32 activations) was wrong: converting the activations to f16 first
+   (`GGML_VK_F16_B`) made ffn_down 1.13-1.17x *slower* (q4_K 18.3 -> 21.3 ms, q6_K 19.9 -> 22.6 ms,
+   conversion included) and slowed the K=1536 matmuls too when applied to them.
    llama.cpp's stock large tile (`128,128,128,...`, 128 outputs per thread) is 2x slower here.
 3. Measurement trap: putting several independent matmuls in one graph lets ggml-vulkan overlap them,
    which made the GCN tile look 1.6x faster on ffn_down too. Only the in-model profile and llama-bench
@@ -230,6 +235,19 @@ Every one of the 12 paired prefill runs favours the tuned tiles. Correctness: 29
 `test-backend-ops -o MUL_MAT` cases pass with the tuned tiles (same as default), and perplexity
 (llama.cpp docs, 24 x 512 tokens) is 12.0537 +/- 0.470 on both sides, identical to 4 decimals.
 
+Generalization (micro-benchmark, `results\step4-20261212-004026`): the matmul shapes and quant types of
+Llama-2-7B Q3_K_L, ms per call, medians of 3 rounds (round 3 had background load):
+
+| config | attn q/k q3_K 4096x4096 | attn v/o q5_K 4096x4096 | ffn gate/up q3_K 4096x11008 | ffn down q5_K 11008x4096 | all matmuls |
+|---|--:|--:|--:|--:|--:|
+| default | 26.66 | 24.88 | 70.90 | 69.97 | 1.00x |
+| GCN medium tile | 17.29 | 15.57 | 45.45 | 65.98 | 1.41x |
+| + large tile for K >= 4096 | 22.85 | 21.52 | 59.78 | 57.80 | 1.17x |
+| **+ large tile for K >= 8192** | **17.08** | **15.61** | **45.57** | **57.62** | **1.46x** |
+
+The large tile helps only the very long down projection, so the threshold is 8192, not 4096. Same
+error as default (rel_rms 1.54e-2, f16 accumulation over K=11008).
+
 Verdict:
 - Kernel tuning alone gives 1.22-1.34x TTFT, more than the CPU+iGPU split (1.16-1.25x), with no
   scheduler change and no extra memory. Matmuls now run at ~1.0 TFLOPS (~30 % of Vega 7 fp16 peak).
@@ -238,5 +256,6 @@ Verdict:
 - Upstream path: enable the GCN medium tile on the AMD proprietary driver for GCN, and pick the large
   128x128 tile for large K. Both need measurements on more GCN chips and drivers first (the 2025
   regression report came from this iGPU family), so this is an issue/discussion first, not a PR.
-- Remaining headroom: ffn_down is now bandwidth-bound on f32 activations. Converting B to f16 once per
-  matmul (as the coopmat path does) would halve that traffic.
+- Remaining headroom: ffn_down (~780 GFLOPS) vs gate/up (~1100). f16 activations do not help (tested);
+  the next candidates are a stream-k / split-k variant for the long K, and why the medium tile becomes
+  slow and erratic on long K under sustained load (clocks? cache thrashing?).

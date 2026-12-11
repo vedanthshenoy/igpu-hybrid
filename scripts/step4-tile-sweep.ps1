@@ -1,5 +1,6 @@
 # Step 4: sweep Vulkan matmul tile shapes on the iGPU with tools\bin\mm_tune.exe.
 # Each config is one process with GGML_VK_WT_M set (patched ggml-vulkan.dll in -Backends, see patches\).
+# A config value 'M=...;L=...;LK=...' sets GGML_VK_WT_M, GGML_VK_WT_L and GGML_VK_WT_L_MIN_K instead (Set 'policy').
 # Configs run in a rotated order every round, so slow drift (heat, background load) hits all of them alike.
 # Output: results\step4-<time>\runs.csv (one row per config x round x shape) and summary.md.
 param(
@@ -9,6 +10,7 @@ param(
     [int]$Nodes = 1,
     [string[]]$Only = @(),
     [string]$Set = 'screen',
+    [string]$ShapeSet = 'qwen1.5b',
     [string]$OutRoot = (Join-Path $PSScriptRoot '..\results')
 )
 $ErrorActionPreference = 'Continue'
@@ -55,12 +57,21 @@ $tall = [ordered]@{
     'b256_256x64_t4x4'    = '256,256,64,32,128,32,2,4,4,1,64'
     'b512_128x128_w16'    = '512,128,128,32,32,16,2,2,2,1,16'
 }
+$gcnM = '256,64,64,32,16,16,2,2,2,1,16'; $bigL = '256,128,128,32,64,64,2,4,4,1,64'
+if ($Set -eq 'policy') {
+    $configs = [ordered]@{
+        'default'            = ''
+        'gcn_m'              = "M=$gcnM"
+        'gcn_m+L_k4096'      = "M=$gcnM;L=$bigL;LK=4096"
+        'gcn_m+L_k8192'      = "M=$gcnM;L=$bigL;LK=8192"
+    }
+}
 if ($Set -eq 'tall') { $configs = [ordered]@{ 'default_128x64x64' = '' }; foreach ($k in $tall.Keys) { $configs[$k] = $tall[$k] } }
 if ($Only.Count) { $keep = [ordered]@{}; foreach ($k in $configs.Keys) { if ($Only -contains $k) { $keep[$k] = $configs[$k] } }; $configs = $keep }
 
 # reject configs the shader cannot run (thread mapping and shared-memory load strides)
 function Test-Config([string]$v) {
-    if (-not $v) { return $true }
+    if (-not $v -or $v -like '*=*') { return $true }
     $a = $v.Split(',') | ForEach-Object { [int]$_ }
     $B, $BM, $BN, $BK, $WM, $WN, $WMI, $TM, $TN, $TK, $WARP = $a
     if ($B % $WARP) { return $false }
@@ -86,9 +97,13 @@ for ($r = 1; $r -le $Rounds; $r++) {
     foreach ($name in $order) {
         $load = [math]::Round(((Get-Counter '\Processor(_Total)\% Processor Time' -SampleInterval 1 -MaxSamples 1).CounterSamples.CookedValue), 1)
         $ram = [int](Get-Counter '\Memory\Available MBytes').CounterSamples.CookedValue
-        if ($configs[$name]) { $env:GGML_VK_WT_M = $configs[$name] } else { Remove-Item Env:GGML_VK_WT_M -ErrorAction SilentlyContinue }
-        $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes 2>&1 | Out-String
-        Remove-Item Env:GGML_VK_WT_M -ErrorAction SilentlyContinue
+        Remove-Item Env:GGML_VK_WT_M, Env:GGML_VK_WT_L, Env:GGML_VK_WT_L_MIN_K -ErrorAction SilentlyContinue
+        $v = $configs[$name]
+        if ($v -like '*=*') {
+            foreach ($kv in $v.Split(';')) { $k, $x = $kv.Split('=', 2); switch ($k) { 'M' { $env:GGML_VK_WT_M = $x } 'L' { $env:GGML_VK_WT_L = $x } 'LK' { $env:GGML_VK_WT_L_MIN_K = $x } } }
+        } elseif ($v) { $env:GGML_VK_WT_M = $v }
+        $txt = & $exe --dir $Backends --reps $Reps --nodes $Nodes --set $ShapeSet 2>&1 | Out-String
+        Remove-Item Env:GGML_VK_WT_M, Env:GGML_VK_WT_L, Env:GGML_VK_WT_L_MIN_K -ErrorAction SilentlyContinue
         $txt | Out-File -Append -Encoding ascii (Join-Path $out 'raw.log')
         $total = if ($txt -match 'TOTAL matmul_ms_per_ubatch ([\d.]+)') { [double]$Matches[1] } else { $null }
         foreach ($m in [regex]::Matches($txt, 'RESULT (\S+)\s+(\S+).*?med\s+([\d.]+) ms.*?([\d.]+) GFLOPS\s+rel_rms ([\d.e+-]+) rel_max ([\d.e+-]+)')) {
@@ -104,15 +119,15 @@ $rows | Export-Csv -NoTypeInformation (Join-Path $out 'runs.csv')
 
 function Get-Median($v) { $s = @($v | Sort-Object); $n = $s.Count; if (-not $n) { return $null }; if ($n % 2) { $s[[int][math]::Floor($n / 2)] } else { ($s[$n / 2 - 1] + $s[$n / 2]) / 2 } }
 $ok = $rows | Where-Object { $_.shape -ne 'FAILED' }
-$base = Get-Median (($ok | Where-Object { $_.config -eq 'default_128x64x64' -and $_.shape -eq 'attn_qo' }).total_ms)
-$shapes = @('attn_qo', 'attn_kv', 'attn_v6', 'ffn_gu', 'ffn_down', 'ffn_down6')
-$md = @("# Step 4 tile sweep, set $Set ($Rounds rounds x $Reps reps, $Nodes matmul per graph, medians)", '',
+$shapes = @($ok | ForEach-Object shape | Select-Object -Unique)
+$base = Get-Median (($ok | Where-Object { $_.config -eq $names[0] -and $_.shape -eq $shapes[0] }).total_ms)
+$md = @("# Step 4 tile sweep, set $Set, shapes $ShapeSet ($Rounds rounds x $Reps reps, $Nodes matmul per graph, medians)", '',
         "| config | total ms/ubatch | vs default | " + ($shapes -join ' ms | ') + ' ms | worst rel_rms |',
         '|---|--:|--:|' + ('--:|' * $shapes.Count) + '--:|')
 $summ = foreach ($name in $names) {
     $c = $ok | Where-Object { $_.config -eq $name }
     if (-not $c) { [pscustomobject]@{ name = $name; total = [double]::MaxValue; line = "| $name | failed | | " + ('| ' * $shapes.Count) + '|' }; continue }
-    $tot = Get-Median (($c | Where-Object { $_.shape -eq 'attn_qo' }).total_ms)
+    $tot = Get-Median (($c | Where-Object { $_.shape -eq $shapes[0] }).total_ms)
     $cells = foreach ($s in $shapes) { '{0:N2}' -f (Get-Median (($c | Where-Object { $_.shape -eq $s }).ms)) }
     $worst = ($c | Measure-Object rel_rms -Maximum).Maximum
     $sp = if ($base) { '{0:N3}x' -f ($base / $tot) } else { '' }

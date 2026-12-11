@@ -8,7 +8,7 @@ param(
     [string]$Dev = 'Vulkan0',
     [string]$TileM = '256,64,64,32,16,16,2,2,2,1,16',
     [string]$TileL = '256,128,128,32,64,64,2,4,4,1,64',
-    [string]$LMinK = '4096',
+    [string]$LMinK = '8192',
     [string]$Prompts = '512,1024,2048,4096',
     [int]$Gen = 64,
     [int]$Rounds = 3,
