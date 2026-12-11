@@ -1,0 +1,2 @@
+0.02.590.038 I perplexity: calculating perplexity over 350 chunks, n_ctx=512, batch_size=512, n_seq=1
+0.05.180.572 I perplexity: 2.59 seconds per pass - ETA 11.20.490.019 I Final estimate: PPL = 6.7527 +/- 0.06138

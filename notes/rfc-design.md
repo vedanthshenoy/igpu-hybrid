@@ -259,3 +259,37 @@ Verdict:
 - Remaining headroom: ffn_down (~780 GFLOPS) vs gate/up (~1100). f16 activations do not help (tested);
   the next candidates are a stream-k / split-k variant for the long K, and why the medium tile becomes
   slow and erratic on long K under sustained load (clocks? cache thrashing?).
+
+## Step 5: flash-attention tile
+
+Why: with Step 4 in place, the per-op profile of one pp4096 (`results\side-20261212\kv-profile-pp4096.txt`)
+put FLASH_ATTN_EXT at ~47 % of the prefill (15 % at pp512), at ~140 GFLOPS of useful (causal) work
+versus ~1000 for the matmuls. Quantizing the KV cache does not help prefill (q4_0 0.93x at pp4096,
+`results\side-20261212\kv-bench.csv`): the kernel is not limited by reading K/V.
+
+Method: on this device (AMD, no coopmat) llama.cpp runs the scalar `flash_attn.comp`. Its default tile
+for prefill with head size 128: workgroup 256, block_rows 16 (8 below 1024 keys), block_cols 32,
+row_split 4, d_split 8, no shared-memory staging of K (staging is enabled only for NVIDIA).
+`GGML_VK_FA_SCALAR` (dev patch) replaces it for n_rows > 8 and head size 128. `tools\fa_tune.cpp`
+reproduces the in-model op (one 512-token ubatch, n_kv 512..4096, GQA 6, causal mask, f32
+accumulation; 85 ms at n_kv 4096 in both the tool and the model) and checks against f64.
+
+Findings (`results\step5fa-20261212-032456`):
+- 308 of 535 screened tiles give wrong output (rel_rms ~0.5): the shader silently assumes relations
+  between row_split, workgroup size and subgroup size. Any upstream change needs a validity check.
+- The winners all stage K in shared memory and use d_split 16; `16,16,4,256,16,1,0` is best:
+  whole-prefill attention 10084 -> 5244 ms at pp4096 (1.92x), 254 -> 99 ms at pp512.
+- Error vs f64: 4.6e-3 rel_rms vs 3.3e-3 for the default tile (different summation order);
+  perplexity at 2048 context is the same (6.0484 vs 6.0478).
+
+End-to-end (`results\step5e2e-20261212-041525`), TTFT stock -> step4 -> step5: pp512 2.25 -> 1.64 ->
+1.49 s, pp2048 10.47 -> 8.02 -> 6.80 s, pp4096 26.02 -> 21.15 -> 16.35 s (1.59x over stock). Decode
+unchanged. `test-backend-ops -o FLASH_ATTN_EXT`: 5977/6050 on both tiles, identical failing set (head
+size 512/576 only, pre-existing on this driver).
+
+Verdict:
+- The attention tile is worth as much as the matmul tiles for long prompts (1.29x over step4 at 4096).
+- Upstream path: same as Step 4, an issue first, with numbers from more GCN/Vega machines. The
+  candidate change is small: enable shmem staging and d_split 16 for AMD GCN prefill at head size 128.
+- Remaining headroom: attention still runs at ~270 GFLOPS useful; the scalar shader does no register
+  blocking over K like the matmul shader does. Other head sizes (64, 80, 96, 256) are untested.

@@ -1,0 +1,313 @@
+llama-bench.exe : load_backend: loaded RPC backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-rpc.dll
+At C:\Users\buzzv\AppData\Local\Temp\claude\s\338906369170\scratchpad\kv-bench.ps1:7 char:1
++ & .\llama-bench.exe -m $m -dev Vulkan0 -ngl 99 -fa 1 -ub 512 -t 1 -p  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (load_backend: l...ev\ggml-rpc.dll:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon(TM) Graphics (AMD proprietary driver) | uma: 1 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | 
+warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = Radeon RX 5500M (AMD proprietary driver) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 0 | fp4: 0 | warp 
+size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+load_backend: loaded Vulkan backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-vulkan.dll
+load_backend: loaded CPU backend from C:\Users\buzzv\igpu-lab\bin-dev\ggml-cpu-haswell.dll
+| model                          |       size |     params | backend    | ngl | threads |  fa | dev          |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | ------: | --: | ------------ | --------------: | -------------------: |
+ggml_vulkan: GGML_VK_WT_M=256,64,64,32,16,16,2,2,2,1,16
+ggml_vulkan: GGML_VK_WT_L=256,128,128,32,64,64,2,4,4,1,64
+----------------
+Vulkan Timings:
+ADD: 138 x 281.422 us = 38836.4 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,512,2,1),  v(128,512,2,1),  m(512,512,1,1): 28 x 9328.62 us 
+= 261201 us (172.653 GFLOPS/s)
+GLU: 27 x 2878.28 us = 77713.6 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2142.03 us = 119954 us (1127.5 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17661.3 us = 247258 us (797.908 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 418.432 us = 17574.2 us (961.976 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 12051.1 us = 650760 us (1169.04 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18959.1 us = 246469 us (743.287 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 457.111 us = 6399.56 us (880.578 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 364.042 us = 20022.3 us
+ROPE: 28 x 397.452 us = 11128.7 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 74.262 us = 2079.36 us
+SET_ROWS: 28 x 47.28 us = 1323.84 us
+Total time: 1.70072e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 325.783 us = 44958.1 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,1024,2,1),  v(128,1024,2,1),  m(1024,512,1,1): 28 x 17011.5 
+us = 476323 us (189.355 GFLOPS/s)
+GLU: 27 x 3145.89 us = 84939 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2285.62 us = 127995 us (1056.66 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 18149.1 us = 254087 us (776.461 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 423.863 us = 17802.3 us (949.65 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 12848.1 us = 693800 us (1096.52 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 19332.4 us = 251321 us (728.937 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 472.52 us = 6615.28 us (851.863 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 396.408 us = 21802.4 us
+ROPE: 28 x 410.71 us = 11499.9 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 78.781 us = 2205.88 us
+SET_ROWS: 28 x 51.934 us = 1454.16 us
+Total time: 1.9948e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 274.444 us = 37873.4 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,1536,2,1),  v(128,1536,2,1),  m(1536,512,1,1): 28 x 28338.8 
+us = 793487 us (170.502 GFLOPS/s)
+GLU: 27 x 2796.79 us = 75513.2 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2285.25 us = 127974 us (1056.84 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17704.8 us = 247867 us (795.946 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 413.219 us = 17355.2 us (974.113 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 12090.9 us = 652910 us (1165.19 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18807.5 us = 244497 us (749.28 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 453.254 us = 6345.56 us (888.071 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 355.335 us = 19543.4 us
+ROPE: 28 x 364.99 us = 10219.7 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 72.492 us = 2029.8 us
+SET_ROWS: 28 x 44.527 us = 1246.76 us
+Total time: 2.23686e+06 us.
+----------------
+Vulkan Timings:
+ADD: 139 x 270.096 us = 37543.4 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,2048,2,1),  v(128,2048,2,1),  m(2048,512,1,1): 28 x 39750.8 
+us = 1.11302e+06 us (162.071 GFLOPS/s)
+GET_ROWS: 2 x 7.38 us = 14.76 us
+GLU: 28 x 2575.9 us = 72125.3 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2126.1 us = 119062 us (1135.95 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17703.2 us = 247845 us (796.019 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 415.749 us = 17461.5 us (968.184 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11900.1 us = 642604 us (1183.88 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18745.6 us = 243693 us (751.754 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 452.137 us = 6329.92 us (890.266 GFLOPS/s)
+MUL_MAT_ADD MUL_MAT_VEC q6_K m=1536 n=1 k=8960: 1 x 513.56 us = 513.56 us (53.5937 GFLOPS/s)
+MUL_MAT_VEC q4_K m=8960 n=1 k=1536: 2 x 407.88 us = 815.76 us (67.4614 GFLOPS/s)
+MUL_MAT_VEC q6_K m=151936 n=1 k=1536: 1 x 9377.12 us = 9377.12 us (49.7589 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,1,1,1): 2 x 12.4 us = 24.8 us
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 333.373 us = 18335.5 us
+ROPE: 28 x 364.887 us = 10216.8 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 71.892 us = 2013 us
+SET_ROWS: 28 x 45.234 us = 1266.56 us
+Total time: 2.54226e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 272.049 us = 37542.9 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,2560,2,1),  v(128,2560,2,1),  m(2560,512,1,1): 28 x 51514.5 
+us = 1.44241e+06 us (156.326 GFLOPS/s)
+GLU: 27 x 2756.99 us = 74438.9 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2136.03 us = 119618 us (1130.66 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17629.9 us = 246818 us (799.329 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 430.318 us = 18073.4 us (935.406 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11934.2 us = 644449 us (1180.49 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18963 us = 246519 us (743.134 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 452.631 us = 6336.84 us (889.293 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 340.68 us = 18737.4 us
+ROPE: 28 x 361.735 us = 10128.6 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 73.598 us = 2060.76 us
+SET_ROWS: 28 x 45 us = 1260 us
+Total time: 2.86839e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 265.263 us = 36606.4 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,3072,2,1),  v(128,3072,2,1),  m(3072,512,1,1): 28 x 62685.7 
+us = 1.7552e+06 us (154.161 GFLOPS/s)
+GLU: 27 x 2682.93 us = 72439.1 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2138.47 us = 119754 us (1129.37 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17616.1 us = 246625 us (799.956 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 414.596 us = 17413 us (970.877 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11891 us = 642116 us (1184.78 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18718.9 us = 243346 us (752.824 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 453.048 us = 6342.68 us (888.475 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 334.297 us = 18386.4 us
+ROPE: 28 x 357.355 us = 10006 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 72.931 us = 2042.08 us
+SET_ROWS: 28 x 43.515 us = 1218.44 us
+Total time: 3.1715e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 262.917 us = 36282.6 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,3584,2,1),  v(128,3584,2,1),  m(3584,512,1,1): 28 x 74331.8 
+us = 2.08129e+06 us (151.675 GFLOPS/s)
+GLU: 27 x 2686.13 us = 72525.4 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2119.39 us = 118686 us (1139.54 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17634.7 us = 246885 us (799.113 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 418.041 us = 17557.8 us (962.875 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11885 us = 641791 us (1185.38 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18756.4 us = 243833 us (751.321 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 448.242 us = 6275.4 us (898 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 333.426 us = 18338.5 us
+ROPE: 28 x 381.202 us = 10673.7 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 72.421 us = 2027.8 us
+SET_ROWS: 28 x 44.811 us = 1254.72 us
+Total time: 3.49742e+06 us.
+----------------
+Vulkan Timings:
+ADD: 139 x 266.366 us = 37025 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,4096,2,1),  v(128,4096,2,1),  m(4096,512,1,1): 28 x 85541.8 
+us = 2.39517e+06 us (150.627 GFLOPS/s)
+GET_ROWS: 2 x 7.52 us = 15.04 us
+GLU: 28 x 2657.84 us = 74419.7 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2170.14 us = 121528 us (1112.89 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 18207.3 us = 254903 us (773.978 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 415.738 us = 17461 us (968.211 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11878.3 us = 641426 us (1186.06 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18751.2 us = 243766 us (751.529 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 451.122 us = 6315.72 us (892.267 GFLOPS/s)
+MUL_MAT_ADD MUL_MAT_VEC q6_K m=1536 n=1 k=8960: 1 x 522.68 us = 522.68 us (52.6586 GFLOPS/s)
+MUL_MAT_VEC q4_K m=8960 n=1 k=1536: 2 x 444.48 us = 888.96 us (61.9064 GFLOPS/s)
+MUL_MAT_VEC q6_K m=151936 n=1 k=1536: 1 x 9343.12 us = 9343.12 us (49.94 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,1,1,1): 2 x 12.7 us = 25.4 us
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 336.133 us = 18487.4 us
+ROPE: 28 x 358.644 us = 10042 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 74.857 us = 2096 us
+SET_ROWS: 28 x 43.712 us = 1223.96 us
+Total time: 3.83466e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 272.286 us = 37575.5 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,512,2,1),  v(128,512,2,1),  m(512,512,1,1): 28 x 9153.24 us 
+= 256291 us (175.961 GFLOPS/s)
+GLU: 27 x 2751.23 us = 74283.2 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2121.22 us = 118789 us (1138.56 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17616.6 us = 246632 us (799.933 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 419.936 us = 17637.3 us (958.532 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11850.8 us = 639942 us (1188.81 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18675.6 us = 242783 us (754.571 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 471.685 us = 6603.6 us (853.369 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 342.933 us = 18861.3 us
+ROPE: 28 x 371.735 us = 10408.6 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 72.981 us = 2043.48 us
+SET_ROWS: 28 x 47.14 us = 1319.92 us
+Total time: 1.67317e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 260.893 us = 36003.3 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,1024,2,1),  v(128,1024,2,1),  m(1024,512,1,1): 28 x 17001.9 
+us = 476053 us (189.463 GFLOPS/s)
+GLU: 27 x 2698.58 us = 72861.6 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2147.98 us = 120287 us (1124.38 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17591.4 us = 246279 us (801.078 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 414.98 us = 17429.2 us (969.977 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11875.2 us = 641258 us (1186.37 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18759.6 us = 243875 us (751.192 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 451.285 us = 6318 us (891.945 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 330.269 us = 18164.8 us
+ROPE: 28 x 358.392 us = 10035 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 73.232 us = 2050.52 us
+SET_ROWS: 28 x 45.11 us = 1263.08 us
+Total time: 1.89188e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 285.135 us = 39348.7 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,1536,2,1),  v(128,1536,2,1),  m(1536,512,1,1): 28 x 28107.1 
+us = 787000 us (171.908 GFLOPS/s)
+GLU: 27 x 2703.12 us = 72984.2 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2190.5 us = 122668 us (1102.55 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17567.7 us = 245948 us (802.158 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 431.722 us = 18132.4 us (932.362 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11789.8 us = 636650 us (1194.95 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18724.6 us = 243420 us (752.598 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 457.994 us = 6411.92 us (878.88 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 348.495 us = 19167.2 us
+ROPE: 28 x 373.448 us = 10456.6 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 70.217 us = 1966.08 us
+SET_ROWS: 28 x 45.45 us = 1272.6 us
+Total time: 2.20542e+06 us.
+----------------
+Vulkan Timings:
+ADD: 139 x 271.373 us = 37720.9 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,2048,2,1),  v(128,2048,2,1),  m(2048,512,1,1): 28 x 39606.8 
+us = 1.10899e+06 us (162.66 GFLOPS/s)
+GET_ROWS: 2 x 7.74 us = 15.48 us
+GLU: 28 x 2569.36 us = 71942 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2122.57 us = 118864 us (1137.84 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17630.9 us = 246833 us (799.283 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 417.71 us = 17543.8 us (963.639 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11872 us = 641087 us (1186.68 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 19294.2 us = 250825 us (730.379 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 452.668 us = 6337.36 us (889.22 GFLOPS/s)
+MUL_MAT_ADD MUL_MAT_VEC q6_K m=1536 n=1 k=8960: 1 x 511.68 us = 511.68 us (53.7906 GFLOPS/s)
+MUL_MAT_VEC q4_K m=8960 n=1 k=1536: 2 x 401.26 us = 802.52 us (68.5744 GFLOPS/s)
+MUL_MAT_VEC q6_K m=151936 n=1 k=1536: 1 x 9429.2 us = 9429.2 us (49.4841 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,1,1,1): 2 x 12.16 us = 24.32 us
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 337.92 us = 18585.6 us
+ROPE: 28 x 363.201 us = 10169.6 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 72.601 us = 2032.84 us
+SET_ROWS: 28 x 44.982 us = 1259.52 us
+Total time: 2.54297e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 278.31 us = 38406.9 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,2560,2,1),  v(128,2560,2,1),  m(2560,512,1,1): 28 x 51181.5 
+us = 1.43308e+06 us (157.343 GFLOPS/s)
+GLU: 27 x 2777.48 us = 74992 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2126.47 us = 119082 us (1135.75 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17490.1 us = 244861 us (805.717 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 420.982 us = 17681.3 us (956.148 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11884.2 us = 641749 us (1185.46 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18627.7 us = 242160 us (756.511 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 452.222 us = 6331.12 us (890.097 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 346.994 us = 19084.7 us
+ROPE: 28 x 363.455 us = 10176.8 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 72.3 us = 2024.4 us
+SET_ROWS: 28 x 43.801 us = 1226.44 us
+Total time: 2.85086e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 273.502 us = 37743.3 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,3072,2,1),  v(128,3072,2,1),  m(3072,512,1,1): 28 x 62841.8 
+us = 1.75957e+06 us (153.778 GFLOPS/s)
+GLU: 27 x 2716.88 us = 73355.9 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2153.82 us = 120614 us (1121.32 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17546.4 us = 245650 us (803.132 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 422.566 us = 17747.8 us (952.565 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11857.1 us = 640282 us (1188.17 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18760.7 us = 243889 us (751.15 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 457.045 us = 6398.64 us (880.704 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 335.521 us = 18453.7 us
+ROPE: 28 x 373.278 us = 10451.8 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 73.367 us = 2054.28 us
+SET_ROWS: 28 x 44.418 us = 1243.72 us
+Total time: 3.17746e+06 us.
+----------------
+Vulkan Timings:
+ADD: 138 x 267.396 us = 36900.7 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,3584,2,1),  v(128,3584,2,1),  m(3584,512,1,1): 28 x 74257.9 
+us = 2.07922e+06 us (151.826 GFLOPS/s)
+GLU: 27 x 2665.44 us = 71966.9 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2149.93 us = 120396 us (1123.35 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17583.7 us = 246172 us (801.428 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 414.196 us = 17396.2 us (971.815 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11864.5 us = 640682 us (1187.43 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18699.6 us = 243095 us (753.601 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 449.305 us = 6290.28 us (895.876 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 340.76 us = 18741.8 us
+ROPE: 28 x 357.99 us = 10023.7 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 71.918 us = 2013.72 us
+SET_ROWS: 28 x 44.098 us = 1234.76 us
+Total time: 3.49414e+06 us.
+----------------
+Vulkan Timings:
+ADD: 139 x 261.022 us = 36282.2 us
+FLASH_ATTN_EXT dst(128,12,512,1),  q(128,512,12,1),  k(128,4096,2,1),  v(128,4096,2,1),  m(4096,512,1,1): 28 x 85368.6 
+us = 2.39032e+06 us (150.933 GFLOPS/s)
+GET_ROWS: 2 x 7.54 us = 15.08 us
+GLU: 28 x 2585.51 us = 72394.2 us
+MUL_MAT q4_K m=1536 n=512 k=1536: 56 x 2115.78 us = 118484 us (1141.48 GFLOPS/s)
+MUL_MAT q4_K m=1536 n=512 k=8960: 14 x 17599 us = 246386 us (800.732 GFLOPS/s)
+MUL_MAT q4_K m=256 n=512 k=1536: 42 x 420.251 us = 17650.6 us (957.813 GFLOPS/s)
+MUL_MAT q4_K m=8960 n=512 k=1536: 54 x 11900.1 us = 642606 us (1183.88 GFLOPS/s)
+MUL_MAT q6_K m=1536 n=512 k=8960: 13 x 18643.3 us = 242363 us (755.879 GFLOPS/s)
+MUL_MAT q6_K m=256 n=512 k=1536: 14 x 471.102 us = 6595.44 us (854.425 GFLOPS/s)
+MUL_MAT_ADD MUL_MAT_VEC q6_K m=1536 n=1 k=8960: 1 x 519.68 us = 519.68 us (52.9626 GFLOPS/s)
+MUL_MAT_VEC q4_K m=8960 n=1 k=1536: 2 x 413.82 us = 827.64 us (66.4931 GFLOPS/s)
+MUL_MAT_VEC q6_K m=151936 n=1 k=1536: 1 x 9362.08 us = 9362.08 us (49.8389 GFLOPS/s)
+RMS_NORM_MUL RMS_NORM(1536,1,1,1): 2 x 13.54 us = 27.08 us
+RMS_NORM_MUL RMS_NORM(1536,512,1,1): 55 x 335.577 us = 18456.8 us
+ROPE: 28 x 358.368 us = 10034.3 us
+ROPE_VIEW_SET_ROWS ROPE: 28 x 72.137 us = 2019.84 us
+SET_ROWS: 28 x 44.788 us = 1254.08 us
+Total time: 3.8156e+06 us.
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | Vulkan     |  99 |       1 |   1 | Vulkan0      |          pp4096 |        188.09 ? 0.00 |
+
+build: 866dc60a3 (13083)

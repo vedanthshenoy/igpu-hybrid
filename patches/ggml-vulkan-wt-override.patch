@@ -1,8 +1,42 @@
 diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index c5cf921..e4eec4c 100644
+index c5cf921..5274b69 100644
 --- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-@@ -2350,6 +2350,31 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -1352,6 +1352,33 @@ static vk_fa_tuning_params get_fa_tuning_params_scalar(const vk_device& device,
+         }
+     }
+ 
++    // dev knob: GGML_VK_FA_SCALAR="block_rows,block_cols,row_split,workgroup_size,d_split,shmem_staging,limit_occupancy_shmem" replaces the scalar FA tile for n_rows > 8 (prefill) with head size 128, the only size it was tuned on; -1 or a missing field keeps the default
++    static const char * fa_env = getenv("GGML_VK_FA_SCALAR");
++    if (fa_env && n_rows > 8 && hsk == 128 && hsv == 128) {
++        int v[7] = { -1, -1, -1, -1, -1, -1, -1 };
++        sscanf(fa_env, "%d,%d,%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]);
++        vk_fa_tuning_params o = result;
++        if (v[0] >= 0) o.block_rows = v[0];
++        if (v[1] >= 0) o.block_cols = v[1];
++        if (v[2] >= 0) o.row_split = v[2];
++        if (v[3] >= 0) o.workgroup_size = v[3];
++        if (v[4] >= 0) o.d_split = v[4];
++        if (v[5] >= 0) o.shmem_staging = v[5] != 0;
++        if (v[6] >= 0) o.limit_occupancy_shmem = v[6];
++        if (ggml_vk_flash_attn_scalar_shmem_support(device, o, hsk, hsv, f32acc, k_type, v_type)) {
++            result = o;
++        } else {
++            static bool warned = false;
++            if (!warned) { warned = true; std::cerr << "GGML_VK_FA_SCALAR: tile does not fit in shared memory, keeping the default" << std::endl; }
++        }
++    }
++    if (getenv("GGML_VK_FA_PRINT") && n_rows > 8) {
++        static std::set<std::string> printed;
++        std::ostringstream key;
++        key << hsk << "/" << hsv << " n_rows=" << n_rows << " n_kv>=1024=" << (n_kv >= 1024) << " k=" << ggml_type_name(k_type) << " f32acc=" << f32acc;
++        if (printed.insert(key.str()).second) { std::cerr << "FA scalar " << key.str() << ": "; result.print(); }
++    }
++
+     return result;
+ }
+ 
+@@ -2350,6 +2377,31 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
              }
          }
  
@@ -34,7 +68,7 @@ index c5cf921..e4eec4c 100644
          const bool use_cm1_int = device->coopmat_int_support &&
                                   (device->architecture == AMD_RDNA3 || device->architecture == AMD_RDNA4);
  
-@@ -3245,6 +3270,13 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -3245,6 +3297,13 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
                  sg_create_quant({type, GGML_TYPE_F32, false, true},  tc_mmq, "matmul_quant_f32_f16acc", SPV_DOT2_F16ACC(matmul_quant_f32), sizeof(vk_mat_mat_push_constants), 3);
                  sg_create_quant({type, GGML_TYPE_F32, false, false}, tc_mmq, "matmul_quant_f32",        SPV_DOT2(matmul_quant_f32),        sizeof(vk_mat_mat_push_constants), 3);
              }
@@ -48,7 +82,7 @@ index c5cf921..e4eec4c 100644
      #define X_SG(TYPE, tstr) \
              sg_create({TYPE, GGML_TYPE_F32, false, true},  tc_mmq, "matmul_" #tstr "_f32_f16acc", SPV_DOT2_F16ACC(matmul_##tstr##_f32), sizeof(vk_mat_mat_push_constants), 3); \
              sg_create({TYPE, GGML_TYPE_F32, false, false}, tc_mmq, "matmul_" #tstr "_f32",        SPV_DOT2(matmul_##tstr##_f32),        sizeof(vk_mat_mat_push_constants), 3);
-@@ -3492,7 +3524,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -3492,7 +3551,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
              return 0;
          };
      } else {
@@ -57,7 +91,7 @@ index c5cf921..e4eec4c 100644
                                            const std::vector<vk_matmul_pipeline_pair>& configs) -> uint32_t {
              if (configs.size() <= 1) return 0;
              for (uint32_t i = 0; i < configs.size(); ++i) {
-@@ -3503,6 +3535,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -3503,6 +3562,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
              if (last == 0 || m <= 32 || n <= 32) return 0;
              if (last == 1) return 1;
              if (m <= 64 || n <= 64) return 1;
@@ -67,7 +101,7 @@ index c5cf921..e4eec4c 100644
              return last;
          };
          device->matmul_id_tile_selector = device->matmul_tile_selector;
-@@ -7241,9 +7276,9 @@ static const std::vector<vk_matmul_pipeline_pair> * ggml_vk_get_mul_mat_mat_pipe
+@@ -7241,9 +7303,9 @@ static const std::vector<vk_matmul_pipeline_pair> * ggml_vk_get_mul_mat_mat_pipe
  
  static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * ctx,
          const std::vector<vk_matmul_pipeline_pair>& configs,
@@ -79,7 +113,7 @@ index c5cf921..e4eec4c 100644
      if (idx >= configs.size()) idx = (uint32_t)configs.size() - 1;
      if (aligned && configs[idx].aligned) {
          return configs[idx].aligned;
-@@ -7253,9 +7288,9 @@ static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * c
+@@ -7253,9 +7315,9 @@ static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * c
  
  static uint32_t ggml_vk_guess_matmul_pipeline_align_map(ggml_backend_vk_context * ctx,
          const std::vector<vk_matmul_pipeline_pair>& configs,
@@ -91,7 +125,7 @@ index c5cf921..e4eec4c 100644
      if (idx >= configs.size()) idx = (uint32_t)configs.size() - 1;
      return configs[idx].align;
  }
-@@ -7602,7 +7637,9 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7602,7 +7664,9 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
      const bool can_quantize_y = (ctx->device->integer_dot_product || ctx->device->coopmat_int_support) &&
                                  src1->type == GGML_TYPE_F32 && ggml_is_contiguous(src1) && (ne11 * ne10) % 4 == 0 && ggml_vk_src1_prec_allows_q8(dst);
      // coopmat shaders are fast enough that memory bandwidth reduction from f16 activations helps
@@ -102,7 +136,7 @@ index c5cf921..e4eec4c 100644
  
      const ggml_type y_kernel_type = ggml_vk_mul_mat_b_type(ctx, src0->type, src1, f16_type,
                                          ggml_prec_get_acc(dst), false, can_quantize_y, prefer_f16_b);
-@@ -7646,7 +7683,7 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7646,7 +7710,7 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
          ((ne02*ne03 == 1 || stride_batch_x % matmul_fp16_vector_width == 0) &&
           (ne12*ne13 == 1 || stride_batch_y % matmul_fp16_vector_width == 0));
      const bool can_align = !quantize_y && ne01 > 8 && ne11 > 8 && batch_aligned;
@@ -111,7 +145,7 @@ index c5cf921..e4eec4c 100644
      const bool aligned = can_align && ne10 == kpad;
      const bool aligned_k_tail = can_align && f16_cm1 && ne10 % matmul_fp16_vector_width == 0;
      const bool needs_64b_indexing = ggml_nbytes(src0) > ctx->device->properties.limits.maxStorageBufferRange;
-@@ -7655,13 +7692,13 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7655,13 +7719,13 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
          use_stream_k = false;
      }
  

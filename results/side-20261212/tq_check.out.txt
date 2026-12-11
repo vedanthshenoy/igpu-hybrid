@@ -1,0 +1,7 @@
+1. |(Rq).(Rk) - q.k| max: 9.592326932761353e-14
+2. |LUT - dequant dot| max: 4.263256414560601e-14
+   3-bit MSE-only score error (rel rms): 0.187244212493751
+   mean bias of 3-bit MSE-only scores / mean |score|: -0.0040056118382519575
+3. averaged over 200 sketches, regression slope est vs true <q,r> (1.0 = unbiased):
+   asymmetric (paper): 0.993  symmetric sign.sign (pasted): 0.87
+   |q| = 10.36 -> symmetric form loses |q| entirely; it estimates |r|*cos-ish, not <q,r>

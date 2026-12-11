@@ -1,0 +1,28 @@
+﻿round,quant,test,tps
+1,Q4_K_M (Qwen release),pp512,299.989791
+1,Q4_K_M (Qwen release),pp2048,245.814053
+1,Q4_K_M (Qwen release),tg64,16.722506
+1,bartowski Q4_0,pp512,311.762925
+1,bartowski Q4_0,pp2048,253.368815
+1,bartowski Q4_0,tg64,21.071345
+1,bartowski IQ4_XS,pp512,312.327825
+1,bartowski IQ4_XS,pp2048,254.138786
+1,bartowski IQ4_XS,tg64,17.916542
+2,bartowski IQ4_XS,pp512,316.216920
+2,bartowski IQ4_XS,pp2048,256.168414
+2,bartowski IQ4_XS,tg64,18.983342
+2,bartowski Q4_0,pp512,319.068068
+2,bartowski Q4_0,pp2048,258.584114
+2,bartowski Q4_0,tg64,21.297217
+2,Q4_K_M (Qwen release),pp512,301.481442
+2,Q4_K_M (Qwen release),pp2048,248.936812
+2,Q4_K_M (Qwen release),tg64,17.687172
+3,Q4_K_M (Qwen release),pp512,302.994298
+3,Q4_K_M (Qwen release),pp2048,249.107318
+3,Q4_K_M (Qwen release),tg64,17.732999
+3,bartowski Q4_0,pp512,319.838776
+3,bartowski Q4_0,pp2048,257.115075
+3,bartowski Q4_0,tg64,20.666528
+3,bartowski IQ4_XS,pp512,314.742189
+3,bartowski IQ4_XS,pp2048,254.178518
+3,bartowski IQ4_XS,tg64,19.031295

@@ -3,8 +3,9 @@
 Can llama.cpp prefill (time to first token) run faster by splitting the work between the CPU and the
 iGPU on a unified-memory laptop? This project measures the ceiling, the costs, and a real split
 before any RFC is written. Short answer: yes, by 16-25 % with a tensor-parallel FFN split
-(see `notes\rfc-design.md`). Tuning the iGPU matmul tiles alone does better: **1.22-1.34x faster
-prefill** with identical output (Step 4).
+(see `notes\rfc-design.md`). Tuning the iGPU kernels alone does better: the matmul tiles (Step 4)
+plus the flash-attention tile (Step 5) make prefill **1.51-1.59x faster** than stock llama.cpp, with
+the same output (TTFT for a 4096-token prompt: 26.0 s -> 16.4 s).
 
 Machine: Ryzen 5 5600H (6C/12T) + Vega 7 iGPU (`Vulkan0`), 8 GB single-channel DDR4-3200.
 Binaries and model come from `C:\Users\buzzv\igpu-lab` (llama.cpp b13083 prebuilt, Qwen2.5-1.5B Q4_K_M).
@@ -110,9 +111,63 @@ Caveat: measured on one machine and one driver (AMD 31.0.12044). In 2025 a Ryzen
 the GCN tile slower on the Windows driver of that time, which is why llama.cpp turned it off there.
 More GCN/Vega machines need to be measured before this goes upstream.
 
+## Step 5: iGPU flash-attention tile - `scripts\step5-*.ps1`
+
+After Step 4, attention (FLASH_ATTN_EXT) was ~47 % of a 4096-token prefill and ran at ~140 GFLOPS,
+a seventh of the tuned matmuls. On this GPU llama.cpp uses its scalar flash-attention shader with a
+tile of 16 query rows x 32 keys per 256-thread workgroup (8 rows below 1024 keys), and reads K
+straight from memory. The same dev patch adds `GGML_VK_FA_SCALAR` to set that tile from outside
+(prefill only, head size 128 only).
+
+`tools\fa_tune.cpp` times the attention of one 512-token ubatch at n_kv = 512 ... 4096 (Qwen2.5-1.5B:
+12 query heads, 2 KV heads, head size 128, causal mask, f32 accumulation) and checks the output against
+an f64 reference. `scripts\step5-fa-sweep.ps1` screened 535 tiles: 308 of them give wrong output (the
+shader does not support every combination, so every tile is checked), the rest were ranked, and the
+best 8 confirmed over the whole n_kv range. Best: `16,16,4,256,16,1,0`
+(block_rows 16, block_cols 16, row_split 4, workgroup 256, d_split 16, K staged in shared memory, which
+llama.cpp turns on only for NVIDIA). Attention time of a whole prefill (28 layers):
+
+| prompt | stock tile | tuned tile | speedup |
+|--:|--:|--:|--:|
+| 512 | 254 ms | 99 ms | 2.6x |
+| 2048 | 2572 ms | 1340 ms | 1.92x |
+| 4096 | 10084 ms | 5244 ms | **1.92x** |
+
+End-to-end, llama-bench on the iGPU (`-ub 512 -fa 1`, medians of 3 rotated rounds x 2 reps; stock = no
+knobs, step4 = matmul tiles, step5 = matmul + attention tiles, all on the same DLL):
+
+| prompt tokens | stock t/s | step4 t/s | step5 t/s | step5 vs stock | TTFT stock | TTFT step4 | TTFT step5 |
+|--:|--:|--:|--:|--:|--:|--:|--:|
+| 512 | 228.0 | 311.3 | 344.7 | **1.51x** | 2.25 s | 1.64 s | 1.49 s |
+| 1024 | 219.5 | 296.0 | 331.9 | **1.51x** | 4.67 s | 3.46 s | 3.08 s |
+| 2048 | 195.6 | 255.4 | 301.2 | **1.54x** | 10.47 s | 8.02 s | 6.80 s |
+| 4096 | 157.4 | 193.7 | 250.5 | **1.59x** | 26.02 s | 21.15 s | 16.35 s |
+| decode (tg64) | 19.61 | 19.41 | 19.39 | 0.99x | | | |
+
+Every round shows the same order (stock < step4 < step5 on every prompt length). Correctness:
+`test-backend-ops -o FLASH_ATTN_EXT` passes 5977/6050 with the tuned tile and with the stock tile; the
+73 failures are the same cases on both sides, all head size 512/576, which this driver already fails.
+All 909 head-size-128 cases pass. Perplexity at 2048 context (30 x 2048 tokens): 6.0484 (step4) vs
+6.0478 (step5).
+
+To reproduce: on top of the Step 4 variables, set `GGML_VK_FA_SCALAR=16,16,4,256,16,1,0`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\step5-fa-sweep.ps1    # screen 535 tiles + confirm the best 8
+powershell -ExecutionPolicy Bypass -File scripts\step5-e2e.ps1         # stock vs step4 vs step5, ~20 min
+powershell -ExecutionPolicy Bypass -File scripts\step5-ppl.ps1         # perplexity A/B at 2048 context
+```
+
+Side checks (`results\side-20261212`): the GGUF uploader does not change speed, the format does
+(bartowski IQ4_XS: same perplexity, 1.04x prefill, 1.07x decode; Q4_0: 1.06x prefill but +1.3 %
+perplexity). A quantized KV cache (q8_0, q4_0) does not speed up prefill here, and the TurboQuant
+"attention without dequantization" tricks do not either: the rotation is already in llama.cpp, the
+lookup tables do the same work as dequantization on a GPU, and the 1-bit residual formula as it is
+often quoted is biased.
+
 ## Design notes
 
 `notes\rfc-design.md`: the design options, all measurements, and the verdict. A tensor-parallel FFN
 split with a once-calibrated ratio beats per-matmul row splitting and work-stealing on this hardware.
-Step 4 (kernel tiles) gives more than the split and should land first; the split's gain must be
+Steps 4 and 5 (kernel tiles) give more than the split and should land first; the split's gain must be
 re-measured on top of the tuned kernels.
