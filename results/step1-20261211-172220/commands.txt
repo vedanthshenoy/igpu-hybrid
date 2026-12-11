@@ -1,0 +1,7 @@
+cal_igpu : C:\Users\buzzv\igpu-lab\bin-vulkan\llama-bench.exe -dev Vulkan0 -ngl 99 -t 1 -r 3 -m C:\Users\buzzv\igpu-lab\models\qwen2.5-1.5b-instruct-q4_k_m.gguf -p 512 -n 0 -ub 512 -fa 1 -o json --progress
+cal_cpu : C:\Users\buzzv\igpu-lab\bin-cpu\llama-bench.exe -t 5 -r 3 -m C:\Users\buzzv\igpu-lab\models\qwen2.5-1.5b-instruct-q4_k_m.gguf -p 512 -n 0 -ub 512 -fa 1 -o json --progress
+igpu_solo : C:\Users\buzzv\igpu-lab\bin-vulkan\llama-bench.exe -dev Vulkan0 -ngl 99 -t 1 -r 68 -m C:\Users\buzzv\igpu-lab\models\qwen2.5-1.5b-instruct-q4_k_m.gguf -p 512 -n 0 -ub 512 -fa 1 -o json --progress
+cpu_solo : C:\Users\buzzv\igpu-lab\bin-cpu\llama-bench.exe -t 5 -r 47 -m C:\Users\buzzv\igpu-lab\models\qwen2.5-1.5b-instruct-q4_k_m.gguf -p 512 -n 0 -ub 512 -fa 1 -o json --progress
+cpu_solo_full : C:\Users\buzzv\igpu-lab\bin-cpu\llama-bench.exe -t 6 -r 56 -m C:\Users\buzzv\igpu-lab\models\qwen2.5-1.5b-instruct-q4_k_m.gguf -p 512 -n 0 -ub 512 -fa 1 -o json --progress
+conc_igpu : C:\Users\buzzv\igpu-lab\bin-vulkan\llama-bench.exe -dev Vulkan0 -ngl 99 -t 1 -r 110 -m C:\Users\buzzv\igpu-lab\models\qwen2.5-1.5b-instruct-q4_k_m.gguf -p 512 -n 0 -ub 512 -fa 1 -o json --progress
+conc_cpu : C:\Users\buzzv\igpu-lab\bin-cpu\llama-bench.exe -t 5 -r 36 -m C:\Users\buzzv\igpu-lab\models\qwen2.5-1.5b-instruct-q4_k_m.gguf -p 512 -n 0 -ub 512 -fa 1 -o json --progress

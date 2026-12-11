@@ -1,0 +1,18 @@
+[17:22:20] run dir: C:\Users\buzzv\igpu-hybrid\results\step1-20261211-172220
+[17:22:26] cpu: AMD Ryzen 5 5600H with Radeon Graphics, 6 physical cores; CPU side -t 5, iGPU side -t 1
+[17:22:26] power scheme: Power Scheme GUID: 48684d4a-8524-4093-8a63-ea7132b79c1c  (HP Recommended)
+[17:22:26] on AC: True; available RAM: 3100 MB; background CPU load: 2.1 %
+[17:22:26] device: Vulkan0: AMD Radeon(TM) Graphics (4016 MiB, 3815 MiB free)
+[17:22:26] power logger started (job 1)
+[17:22:26] calibrate: -r 3 per device
+[17:22:52] calibration: iGPU 2.29 s/rep (223.7 t/s), CPU -t 5 3.38 s/rep (151.7 t/s)
+[17:22:52] igpu_solo: -r 68 (~156 s; warm-up 90 s, then measure)
+[17:25:29]   igpu_solo: 226.6 t/s median over 28 reps, 31.0 W, steady=False
+[17:25:29] cpu_solo: -r 47 (~159 s; warm-up 90 s, then measure)
+[17:28:18]   cpu_solo: 146.6 t/s median over 21 reps, 33.4 W, steady=True
+[17:28:18] cpu_solo_full: -r 56 (~158 s; warm-up 90 s, then measure)
+[17:31:11]   cpu_solo_full: 168.8 t/s median over 26 reps, 35.6 W, steady=True
+[17:31:11] concurrent: iGPU -r 110 starts now; CPU -t 5 -r 36 joins after 90 s of iGPU repetitions
+[17:32:45]   CPU process started
+[17:35:30]   overlap 137 s (planned 120 s); keeping the second half
+[17:35:30] saved: C:\Users\buzzv\igpu-hybrid\results\step1-20261211-172220
