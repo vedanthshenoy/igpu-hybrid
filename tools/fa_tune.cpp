@@ -7,7 +7,10 @@
 // Correctness: the output is compared with an f64 reference (from the same f16 K/V) on --check-rows
 // sampled query rows x all heads.  rel_rms = rms(O - ref) / rms(ref).
 //
-// The scalar FA tile is changed from outside with GGML_VK_FA_SCALAR (patched ggml-vulkan.dll).
+// Other models: --hs, --heads, --kv-heads, --layers set the shape (defaults are Qwen2.5-1.5B).
+//
+// The scalar FA tile is changed from outside with GGML_VK_FA_SCALAR (head size 128) or GGML_VK_FA_SCALAR_HS<n>
+// (patched ggml-vulkan.dll).
 // Output: one "RESULT" line per n_kv, then "TOTAL fa_ms_pp512/pp2048/pp4096" = FA time of a whole
 // prefill of that length (sum over its ubatches, x 28 layers).
 
@@ -43,9 +46,15 @@ int main(int argc, char ** argv) {
         else if (a == "--warmup") warmup = atoi(next());
         else if (a == "--check-rows") check_rows = atoi(next());
         else if (a == "--kv") kvs.push_back(atoi(next()));
-        else { fprintf(stderr, "usage: fa_tune [--dir backends] [--dev Vulkan0] [--reps 5] [--warmup 1] [--check-rows 24] [--kv n]...\n"); return 2; }
+        else if (a == "--hs") hs = atoi(next());
+        else if (a == "--heads") n_head = atoi(next());
+        else if (a == "--kv-heads") n_head_kv = atoi(next());
+        else if (a == "--layers") layers = atoi(next());
+        else { fprintf(stderr, "usage: fa_tune [--dir backends] [--dev Vulkan0] [--reps 5] [--warmup 1] [--check-rows 24] [--kv n]... [--hs 128 --heads 12 --kv-heads 2 --layers 28]\n"); return 2; }
     }
     if (kvs.empty()) for (int k = ub; k <= 4096; k += ub) kvs.push_back(k);
+    if (hs % 4 || n_head_kv < 1 || n_head % n_head_kv) die("bad --hs/--heads/--kv-heads");
+    printf("shape hs=%d heads=%d kv_heads=%d layers=%d\n", hs, n_head, n_head_kv, layers);
 
     ggml_backend_load_all_from_path(dir.c_str());
     ggml_backend_dev_t dev = ggml_backend_dev_by_name(dev_name.c_str());

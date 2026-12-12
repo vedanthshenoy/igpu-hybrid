@@ -3,9 +3,11 @@
 Can llama.cpp prefill (time to first token) run faster by splitting the work between the CPU and the
 iGPU on a unified-memory laptop? This project measures the ceiling, the costs, and a real split
 before any RFC is written. Short answer: yes, by 16-25 % with a tensor-parallel FFN split
-(see `notes\rfc-design.md`). Tuning the iGPU kernels alone does better: the matmul tiles (Step 4)
-plus the flash-attention tile (Step 5) make prefill **1.51-1.59x faster** than stock llama.cpp, with
-the same output (TTFT for a 4096-token prompt: 26.0 s -> 16.4 s).
+(see `notes\rfc-design.md`). Tuning the iGPU kernels alone does better: the matmul tiles (Step 4),
+the flash-attention tile (Step 5) and three small flash-attention shader changes (Step 6) make prefill
+**1.51-1.76x faster** than stock llama.cpp, with the same output (TTFT for a 4096-token prompt:
+26.4 s -> 15.0 s). Step 6 also finds a stock bug that makes attention ~26x slower than it needs to be at
+head size 256 (Gemma-style models) on this GPU.
 
 Machine: Ryzen 5 5600H (6C/12T) + Vega 7 iGPU (`Vulkan0`), 8 GB single-channel DDR4-3200.
 Binaries and model come from `C:\Users\buzzv\igpu-lab` (llama.cpp b13083 prebuilt, Qwen2.5-1.5B Q4_K_M).
@@ -165,9 +167,85 @@ perplexity). A quantized KV cache (q8_0, q4_0) does not speed up prefill here, a
 lookup tables do the same work as dequantization on a GPU, and the 1-bit residual formula as it is
 often quoted is biased.
 
+## Step 6: flash-attention shader changes and other head sizes - `scripts\step6-*.ps1`
+
+Step 5 only changed the attention tile. Step 6 looks at the shader itself. The dev patch adds
+`GGML_VK_PIPELINE_ISA=<dir>`, which writes the driver's compiled GPU code (via
+`VK_KHR_pipeline_executable_properties`) for the pipelines `GGML_VK_PIPELINE_STATS` selects. On the Step 5
+tile it showed 128 VGPRs (2 waves per SIMD), a 922-instruction inner loop, and K/V f16 loads split into
+four 2-byte loads each (`buffer_load_ushort`). Five shader changes were tried, each behind a bit of
+`GGML_VK_FA_OPT` (same DLL with and without), each checked against the f64 reference:
+
+| bit | change | attention time, pp4096, Step 5 tile | kept |
+|--:|---|--:|:--:|
+| - | none | 5356 ms | |
+| 1 | read f16 K/V through a `uvec2` view, so the driver emits 8-byte loads | 4729 ms (1.13x) | yes |
+| 2 | fused multiply-add for P*V instead of mul + add | +1.5 % on top of bit 1 | yes |
+| 16 | keep each thread's Q rows in registers instead of re-reading shared memory every block | 4184 ms (1.28x with 1+2) | yes, f32 accumulation only |
+| 4 | prefetch the next K/V block into registers | 0.73x (VGPRs 128 -> 146, occupancy halves) | no |
+| 8 | Q and staged K as f32 in shared memory (no f16 -> f32 converts) | 0.40x (shared-memory traffic doubles) | no |
+
+The two rejected ones say the kernel is limited by shared-memory bandwidth and occupancy, not by
+arithmetic. With f16 accumulation (`prec=def`, not used by llama.cpp for model inference) bit 16 fails
+~160 FLASH_ATTN_EXT tests (NMSE ~5e-2) on this driver although the math is the same, so the patch turns it
+on only with f32 accumulation. With `GGML_VK_FA_OPT=19` (bits 1+2+16), with and without the tuned tile,
+`test-backend-ops -o FLASH_ATTN_EXT` passes 5977/6050 with exactly the stock failing set
+(`results\step6-tests`).
+
+With 8-byte loads, reading K/V straight from memory beats staging it in shared memory, so the tile was
+swept again with the options on (`step5-fa-sweep.ps1 -Opt 19`), and for the head sizes of other small
+models (`--hs/--heads/--kv-heads/--layers`; the patch's `GGML_VK_FA_SCALAR_HS<n>` sets the tile per head
+size). Attention time of a whole 4096-token prefill (same shapes as the models, synthetic data):
+
+| head size (model shape) | stock | options, stock tile | options + best tile | best tile | speedup |
+|---|--:|--:|--:|---|--:|
+| 64 (Llama-3.2-1B) | 7.4 s | 6.6 s | 2.95 s | `8,32,4,256,8,0,0` | **2.51x** |
+| 80 (Phi-2) | 19.9 s | 13.9 s | 8.2 s | `8,32,4,256,4,0,0` | **2.44x** |
+| 96 (Phi-3-mini) | 27.6 s | 14.4 s | 8.9 s | `8,32,4,256,8,0,0` | **3.11x** |
+| 128 (Qwen2.5-1.5B) | 10.2 s | 6.1 s | 3.8 s | `8,16,2,128,16,0,0` | **2.68x** |
+| 256 (Gemma-2-2B) | 140 s | 139 s | 5.3 s | `8,16,4,256,16,1,0` | **26x** |
+
+Head size 256 is a stock bug, not a tuning detail: from 1024 keys on, llama.cpp's default tile goes to
+16 rows, which needs 252 VGPRs and spills to scratch memory, and every attention call gets ~31x slower
+(19 ms -> 607 ms per call at n_kv 2048). llama.cpp already caps the rows at 8 for head sizes above 128 on
+Qualcomm for the same reason. That one-line cap alone (stock shader, no options) takes the 4096-token
+prefill attention from 140 s to 18.8 s (7.5x); the options plus the tuned tile reach 5.3 s.
+
+d_split 1 and 2 were dropped from the sweeps: every d_split 1 tile gave wrong output at head size 64, and
+d_split 2 was ~10x slower and mostly wrong.
+
+End-to-end on Qwen2.5-1.5B, llama-bench on the iGPU (`-ub 512 -fa 1`, medians of 3 rotated rounds x 2
+reps, same DLL; step5 = Step 4 + Step 5 knobs, step6 = Step 4 knobs + `GGML_VK_FA_SCALAR=8,16,2,128,16,0,0`
++ `GGML_VK_FA_OPT=19`):
+
+| prompt tokens | stock t/s | step5 t/s | step6 t/s | step6 vs stock | step6 vs step5 | TTFT stock | TTFT step5 | TTFT step6 |
+|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| 512 | 223.3 | 329.5 | 337.1 | **1.51x** | 1.02x | 2.29 s | 1.55 s | 1.52 s |
+| 1024 | 215.2 | 322.1 | 334.9 | **1.56x** | 1.04x | 4.76 s | 3.18 s | 3.06 s |
+| 2048 | 192.1 | 293.1 | 311.9 | **1.62x** | 1.06x | 10.66 s | 6.99 s | 6.57 s |
+| 4096 | 155.0 | 246.6 | 273.5 | **1.76x** | 1.11x | 26.43 s | 16.61 s | 14.98 s |
+| decode (tg64) | 17.80 | 17.96 | 17.99 | 1.01x | 1.00x | | | |
+
+Background CPU load was ~18-20 % during this run (logged per run in `runs.csv`); it hits all three sides
+alike, and stock/step5 match the Step 5 run within 2-3 %. From 1024 tokens up every round ranks step6 above
+step5; at 512 tokens the two are within noise in one round. Perplexity at 2048 context (30 x 2048 tokens): 6.0478 (step5) vs
+6.0456 (step6), +/- 0.09.
+
+To reproduce: Step 4 variables plus `GGML_VK_FA_OPT=19` and `GGML_VK_FA_SCALAR=8,16,2,128,16,0,0` (for
+other head sizes, `GGML_VK_FA_SCALAR_HS<n>` with the tile from the table).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\step5-fa-sweep.ps1 -Opt 19 -Hs 64 -Heads 32 -KvHeads 8 -Layers 16 -Tag hs64
+powershell -ExecutionPolicy Bypass -File scripts\step6-opt-ab.ps1 -Opts 0,1,3,19          # shader options A/B (results\step6-shader)
+powershell -ExecutionPolicy Bypass -File scripts\step6-e2e.ps1 -FaTile6 8,16,2,128,16,0,0   # stock vs step5 vs step6
+powershell -ExecutionPolicy Bypass -File scripts\step6-ppl.ps1 -FaTile6 8,16,2,128,16,0,0   # perplexity A/B
+```
+
 ## Design notes
 
 `notes\rfc-design.md`: the design options, all measurements, and the verdict. A tensor-parallel FFN
 split with a once-calibrated ratio beats per-matmul row splitting and work-stealing on this hardware.
-Steps 4 and 5 (kernel tiles) give more than the split and should land first; the split's gain must be
+Steps 4-6 (kernel tiles and shader changes) give more than the split and should land first; the split's gain must be
 re-measured on top of the tuned kernels.
+
+`notes\upstream-issue-draft.md`: a draft llama.cpp issue with the Step 4-6 findings (not posted).

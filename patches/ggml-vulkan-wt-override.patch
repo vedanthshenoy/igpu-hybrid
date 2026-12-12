@@ -1,14 +1,64 @@
 diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index c5cf921..5274b69 100644
+index c5cf921..1aa9229 100644
 --- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-@@ -1352,6 +1352,33 @@ static vk_fa_tuning_params get_fa_tuning_params_scalar(const vk_device& device,
+@@ -791,9 +791,14 @@ static void ggml_vk_create_pipeline_func(vk_device& device, vk_pipeline& pipelin
+         pipeline_shader_create_info.setPNext(&pipeline_shader_stage_required_subgroup_size_create_info);
+     }
+ 
++    // dev knob: GGML_VK_PIPELINE_ISA=<dir> writes the driver's internal representations (ISA) of the pipelines GGML_VK_PIPELINE_STATS selects to <dir>
++    static const char * isa_dir = getenv("GGML_VK_PIPELINE_ISA");
++    const bool capture_isa = isa_dir && device->pipeline_executable_properties_support && !vk_pipeline_stats_filter.empty() &&
++                             pipeline->name.find(vk_pipeline_stats_filter) != std::string::npos;
+     vk::ComputePipelineCreateInfo compute_pipeline_create_info(
+         device->pipeline_executable_properties_support ?
+-            vk::PipelineCreateFlagBits::eCaptureStatisticsKHR :
++            (capture_isa ? vk::PipelineCreateFlagBits::eCaptureStatisticsKHR | vk::PipelineCreateFlagBits::eCaptureInternalRepresentationsKHR
++                         : vk::PipelineCreateFlags(vk::PipelineCreateFlagBits::eCaptureStatisticsKHR)) :
+             vk::PipelineCreateFlags{},
+         pipeline_shader_create_info,
+         pipeline->layout);
+@@ -871,6 +876,27 @@ static void ggml_vk_create_pipeline_func(vk_device& device, vk_pipeline& pipelin
+                 pipeline->register_count = (uint32_t)s.value.u64;
+             }
+         }
++
++        if (capture_isa) {
++            uint32_t n = 0;
++            (void) device->device.getPipelineExecutableInternalRepresentationsKHR(&executableInfo, &n, nullptr);
++            std::vector<vk::PipelineExecutableInternalRepresentationKHR> reps(n);
++            (void) device->device.getPipelineExecutableInternalRepresentationsKHR(&executableInfo, &n, reps.data());
++            std::vector<std::vector<char>> bufs(n);
++            for (uint32_t k = 0; k < n; k++) { bufs[k].resize(reps[k].dataSize + 1, 0); reps[k].pData = bufs[k].data(); }
++            (void) device->device.getPipelineExecutableInternalRepresentationsKHR(&executableInfo, &n, reps.data());
++            const uintptr_t seq = reinterpret_cast<uintptr_t>(pipeline.get());  // pipelines compile on several threads: name files by object
++            for (uint32_t k = 0; k < n; k++) {
++                const std::string path = std::string(isa_dir) + "/" + pipeline->name + "_" + std::to_string(seq) + "_" + std::to_string(k) + ".txt";
++                FILE * f = fopen(path.c_str(), "wb");
++                if (f) {
++                    fprintf(f, "// %s: %s\n", reps[k].name.data(), reps[k].description.data());
++                    fwrite(bufs[k].data(), 1, reps[k].dataSize, f);
++                    fclose(f);
++                }
++            }
++            std::cerr << "ggml_vulkan: " << n << " internal representations of " << pipeline->name << " written to " << isa_dir << std::endl;
++        }
+     }
+ 
+     {
+@@ -1352,6 +1378,39 @@ static vk_fa_tuning_params get_fa_tuning_params_scalar(const vk_device& device,
          }
      }
  
-+    // dev knob: GGML_VK_FA_SCALAR="block_rows,block_cols,row_split,workgroup_size,d_split,shmem_staging,limit_occupancy_shmem" replaces the scalar FA tile for n_rows > 8 (prefill) with head size 128, the only size it was tuned on; -1 or a missing field keeps the default
-+    static const char * fa_env = getenv("GGML_VK_FA_SCALAR");
-+    if (fa_env && n_rows > 8 && hsk == 128 && hsv == 128) {
++    // dev knob: GGML_VK_FA_SCALAR_HS<n>="block_rows,block_cols,row_split,workgroup_size,d_split,shmem_staging,limit_occupancy_shmem" replaces the scalar FA tile for n_rows > 8 (prefill) with head size n (K and V); GGML_VK_FA_SCALAR is the same for head size 128; -1 or a missing field keeps the default
++    const char * fa_env = nullptr;
++    if (n_rows > 8 && hsk == hsv) {
++        fa_env = getenv(("GGML_VK_FA_SCALAR_HS" + std::to_string(hsk)).c_str());
++        if (!fa_env && hsk == 128) {
++            fa_env = getenv("GGML_VK_FA_SCALAR");
++        }
++    }
++    if (fa_env) {
 +        int v[7] = { -1, -1, -1, -1, -1, -1, -1 };
 +        sscanf(fa_env, "%d,%d,%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]);
 +        vk_fa_tuning_params o = result;
@@ -36,7 +86,21 @@ index c5cf921..5274b69 100644
      return result;
  }
  
-@@ -2350,6 +2377,31 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -1529,6 +1588,13 @@ vk_fa_pipeline_state get_fa_pipeline_state(const vk_device& device, const vk_fa_
+                      (params.flip_direct ? 128 : 0) |
+                      (use_kv_rows       ? 512 : 0);
+ 
++    // dev knob: GGML_VK_FA_OPT=<bits> turns on experimental scalar FA shader paths, shifted into Flags bits 12+ (see flash_attn_base.glsl FA_OPT_*)
++    static const uint32_t fa_opt = getenv("GGML_VK_FA_OPT") ? (uint32_t) strtoul(getenv("GGML_VK_FA_OPT"), nullptr, 0) : 0u;
++    if (params.path == FA_SCALAR) {
++        // QREG (bit 4) gives NMSE ~5e-2 with f16 accumulation on the AMD proprietary driver (gfx90c) although the shader math is unchanged; f32 accumulation passes
++        flags |= (fa_opt & (f32acc ? 0x1Fu : 0x0Fu)) << 12;
++    }
++
+     const uint32_t subgroup_size = params.disable_subgroups ? 0 : params.subgroup_size;
+ 
+     return vk_fa_pipeline_state{hsk, hsv, params.block_rows, params.block_cols, params.d_split, params.row_split, params.shmem_staging, params.path, params.workgroup_size, subgroup_size, aligned, f32acc, flags, params.limit_occupancy_shmem, k_type, v_type, bias_bins, gqa_tok};
+@@ -2350,6 +2416,31 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
              }
          }
  
@@ -68,7 +132,7 @@ index c5cf921..5274b69 100644
          const bool use_cm1_int = device->coopmat_int_support &&
                                   (device->architecture == AMD_RDNA3 || device->architecture == AMD_RDNA4);
  
-@@ -3245,6 +3297,13 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -3245,6 +3336,13 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
                  sg_create_quant({type, GGML_TYPE_F32, false, true},  tc_mmq, "matmul_quant_f32_f16acc", SPV_DOT2_F16ACC(matmul_quant_f32), sizeof(vk_mat_mat_push_constants), 3);
                  sg_create_quant({type, GGML_TYPE_F32, false, false}, tc_mmq, "matmul_quant_f32",        SPV_DOT2(matmul_quant_f32),        sizeof(vk_mat_mat_push_constants), 3);
              }
@@ -82,7 +146,7 @@ index c5cf921..5274b69 100644
      #define X_SG(TYPE, tstr) \
              sg_create({TYPE, GGML_TYPE_F32, false, true},  tc_mmq, "matmul_" #tstr "_f32_f16acc", SPV_DOT2_F16ACC(matmul_##tstr##_f32), sizeof(vk_mat_mat_push_constants), 3); \
              sg_create({TYPE, GGML_TYPE_F32, false, false}, tc_mmq, "matmul_" #tstr "_f32",        SPV_DOT2(matmul_##tstr##_f32),        sizeof(vk_mat_mat_push_constants), 3);
-@@ -3492,7 +3551,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -3492,7 +3590,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
              return 0;
          };
      } else {
@@ -91,7 +155,7 @@ index c5cf921..5274b69 100644
                                            const std::vector<vk_matmul_pipeline_pair>& configs) -> uint32_t {
              if (configs.size() <= 1) return 0;
              for (uint32_t i = 0; i < configs.size(); ++i) {
-@@ -3503,6 +3562,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -3503,6 +3601,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
              if (last == 0 || m <= 32 || n <= 32) return 0;
              if (last == 1) return 1;
              if (m <= 64 || n <= 64) return 1;
@@ -101,7 +165,7 @@ index c5cf921..5274b69 100644
              return last;
          };
          device->matmul_id_tile_selector = device->matmul_tile_selector;
-@@ -7241,9 +7303,9 @@ static const std::vector<vk_matmul_pipeline_pair> * ggml_vk_get_mul_mat_mat_pipe
+@@ -7241,9 +7342,9 @@ static const std::vector<vk_matmul_pipeline_pair> * ggml_vk_get_mul_mat_mat_pipe
  
  static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * ctx,
          const std::vector<vk_matmul_pipeline_pair>& configs,
@@ -113,7 +177,7 @@ index c5cf921..5274b69 100644
      if (idx >= configs.size()) idx = (uint32_t)configs.size() - 1;
      if (aligned && configs[idx].aligned) {
          return configs[idx].aligned;
-@@ -7253,9 +7315,9 @@ static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * c
+@@ -7253,9 +7354,9 @@ static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * c
  
  static uint32_t ggml_vk_guess_matmul_pipeline_align_map(ggml_backend_vk_context * ctx,
          const std::vector<vk_matmul_pipeline_pair>& configs,
@@ -125,7 +189,7 @@ index c5cf921..5274b69 100644
      if (idx >= configs.size()) idx = (uint32_t)configs.size() - 1;
      return configs[idx].align;
  }
-@@ -7602,7 +7664,9 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7602,7 +7703,9 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
      const bool can_quantize_y = (ctx->device->integer_dot_product || ctx->device->coopmat_int_support) &&
                                  src1->type == GGML_TYPE_F32 && ggml_is_contiguous(src1) && (ne11 * ne10) % 4 == 0 && ggml_vk_src1_prec_allows_q8(dst);
      // coopmat shaders are fast enough that memory bandwidth reduction from f16 activations helps
@@ -136,7 +200,7 @@ index c5cf921..5274b69 100644
  
      const ggml_type y_kernel_type = ggml_vk_mul_mat_b_type(ctx, src0->type, src1, f16_type,
                                          ggml_prec_get_acc(dst), false, can_quantize_y, prefer_f16_b);
-@@ -7646,7 +7710,7 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7646,7 +7749,7 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
          ((ne02*ne03 == 1 || stride_batch_x % matmul_fp16_vector_width == 0) &&
           (ne12*ne13 == 1 || stride_batch_y % matmul_fp16_vector_width == 0));
      const bool can_align = !quantize_y && ne01 > 8 && ne11 > 8 && batch_aligned;
@@ -145,7 +209,7 @@ index c5cf921..5274b69 100644
      const bool aligned = can_align && ne10 == kpad;
      const bool aligned_k_tail = can_align && f16_cm1 && ne10 % matmul_fp16_vector_width == 0;
      const bool needs_64b_indexing = ggml_nbytes(src0) > ctx->device->properties.limits.maxStorageBufferRange;
-@@ -7655,13 +7719,13 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7655,13 +7758,13 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
          use_stream_k = false;
      }
  
@@ -161,3 +225,348 @@ index c5cf921..5274b69 100644
      }
  
      if (needs_64b_indexing) {
+@@ -9393,6 +9496,13 @@ bool ggml_vk_flash_attn_scalar_shmem_support(const vk_device& device, const vk_f
+         kvsh = params.shmem_staging ? Bc * (D / 4 + 1) * 4 * float_type_size : 4 * float_type_size;
+ 
+         kblocksh_size = 0;
++
++        // dev knob GGML_VK_FA_OPT bit 8 (FA_OPT_F32QK): Q and the staged K block are f32 copies (Qf32, ksh32)
++        static const uint32_t fa_opt = getenv("GGML_VK_FA_OPT") ? (uint32_t) strtoul(getenv("GGML_VK_FA_OPT"), nullptr, 0) : 0u;
++        if (fa_opt & 8) {
++            Qf = Br * (hsk / 4 + 1) * 16 + 4 * float_type_size;
++            kblocksh_size = params.shmem_staging ? Bc * (hsk / 4 + 1) * 16 : 16;
++        }
+     }
+ 
+     const uint32_t occupancy_limiter = std::max(params.limit_occupancy_shmem, 1u) * 4 * sizeof(float);
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
+index 3422a96..1f83bdf 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
+@@ -34,6 +34,8 @@ const uint32_t cols_per_iter = WorkGroupSize / D_split / row_split;
+ const uint32_t cols_per_thread = Bc / cols_per_iter;
+ const uint32_t num_subgroups = SubGroupSize == 0 ? 0 : WorkGroupSize / SubGroupSize;
+ const uint32_t mask_iters = (Bc * Br + WorkGroupSize - 1) / WorkGroupSize;
++const uint32_t k_stage_iters = (Bc * HSK / 4 + WorkGroupSize - 1) / WorkGroupSize;
++const uint32_t v_stage_iters = (Bc * HSV / 4 + WorkGroupSize - 1) / WorkGroupSize;
+ 
+ 
+ layout (binding = 0) readonly buffer Q {float data_q[];};
+@@ -42,6 +44,19 @@ layout (binding = 1) readonly buffer K {float16_t data_k[];};
+ layout (binding = 1) readonly buffer KV4 {f16vec4 data_kv4[];};
+ layout (binding = 2) readonly buffer V {float16_t data_v[];};
+ layout (binding = 2) readonly buffer VV4 {f16vec4 data_vv4[];};
++// uvec2 views of f16 K/V (FA_OPT_U2): 4-byte element alignment lets the driver use 8-byte loads
++layout (binding = 1) readonly buffer KU2 {uvec2 data_ku2[];};
++layout (binding = 2) readonly buffer VU2 {uvec2 data_vu2[];};
++
++FLOAT_TYPEV4 fa_unpack_f16x4(const uvec2 u) {
++#ifdef FLOAT16
++    return FLOAT_TYPEV4(unpackFloat2x16(u.x), unpackFloat2x16(u.y));
++#else
++    return FLOAT_TYPEV4(unpackHalf2x16(u.x), unpackHalf2x16(u.y));
++#endif
++}
++FLOAT_TYPEV4 fa_load_k4(const uint idx) { return FA_OPT_U2 ? fa_unpack_f16x4(data_ku2[idx]) : FLOAT_TYPEV4(data_kv4[idx]); }
++FLOAT_TYPEV4 fa_load_v4(const uint idx) { return FA_OPT_U2 ? fa_unpack_f16x4(data_vu2[idx]) : FLOAT_TYPEV4(data_vv4[idx]); }
+ layout (binding = 3) readonly buffer M {float16_t data_m[];};
+ 
+ // If SubGroupSize is set to 0 then only use shmem reductions
+@@ -54,7 +69,14 @@ shared FLOAT_TYPE masksh[Bc * masksh_stride];
+ 
+ #ifndef MMQ
+ const uint32_t qf_stride = HSK / 4 + 1;
+-shared FLOAT_TYPEV4 Qf[Br * qf_stride];
++shared FLOAT_TYPEV4 Qf[FA_OPT_F32QK ? 1 : Br * qf_stride];
++shared vec4 Qf32[FA_OPT_F32QK ? Br * qf_stride : 1];
++// f32 copy of the staged K block (FA_OPT_F32QK); V keeps using kvsh
++shared vec4 ksh32[(FA_OPT_F32QK && SHMEM_STAGING != 0) ? Bc * qf_stride : 1];
++
++float fa_dot4_f32(const vec4 a, const vec4 b, const float acc) {
++    return fma(a.x, b.x, fma(a.y, b.y, fma(a.z, b.z, fma(a.w, b.w, acc))));
++}
+ #else
+ 
+ const uint32_t qf_stride = HSK / 32;
+@@ -119,7 +141,11 @@ void main() {
+                                            : q_offset / 4 + (i * Br + r) * q_stride / 4 + d;
+ #ifndef MMQ
+         if (is_in_bounds) {
+-            Qf[r * qf_stride + d] = FLOAT_TYPEV4(data_qv4[q_idx] * p.scale);
++            if (FA_OPT_F32QK) {
++                Qf32[r * qf_stride + d] = data_qv4[q_idx] * p.scale;
++            } else {
++                Qf[r * qf_stride + d] = FLOAT_TYPEV4(data_qv4[q_idx] * p.scale);
++            }
+         }
+ #else
+         const uint buf_ib = r * qf_stride + d / 8;
+@@ -149,6 +175,19 @@ void main() {
+     }
+     barrier();
+ 
++#ifndef MMQ
++    const bool qreg = FA_OPT_QREG && !FA_OPT_F32QK;
++    FLOAT_TYPEV4 Qreg[qreg ? rows_per_thread * (HSK_per_thread / 4) : 1];
++    if (qreg) {
++        [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
++            [[unroll]] for (uint32_t d = 0; d < HSK_per_thread / 4; ++d) {
++                Qreg[r * (HSK_per_thread / 4) + d] = Qf[tile_row(r) * qf_stride + d * D_split + d_tid];
++            }
++        }
++    }
++#define FA_Q(r, d) (qreg ? Qreg[(r) * (HSK_per_thread / 4) + (d)] : Qf[tile_row(r) * qf_stride + (d) * D_split + d_tid])
++#endif
++
+     FLOAT_TYPEV4 Of[rows_per_thread][HSV_per_thread / 4];
+     [[unroll]] for (uint32_t d = 0; d < HSV_per_thread / 4; ++d) {
+         [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
+@@ -193,6 +232,38 @@ void main() {
+     uint32_t mask_opt_idx = ~0;
+     uint32_t mask_opt_bits = 0;
+ 
++#ifndef MMQ
++    // FA_OPT_PREFETCH: K/V blocks pass through registers so their global loads overlap the previous phase
++    const bool prefetch = FA_OPT_PREFETCH && !FA_OPT_F32QK && SHMEM_STAGING != 0 && !GATHER_KV;
++    FLOAT_TYPEV4 kpre[k_stage_iters];
++    FLOAT_TYPEV4 vpre[v_stage_iters];
++    uint32_t kpre_j = ~0u;
++#define FA_LOAD_KV_REGS(REGS, ITERS, HS, JJ, DECODE, BS, OFF, STRIDE, BIDX, LOADFN) \
++    [[unroll]] for (uint32_t it = 0; it < ITERS; ++it) { \
++        const uint32_t e = it * WorkGroupSize + tid; \
++        const uint32_t d = e % (HS / 4); \
++        const uint32_t c = e / (HS / 4); \
++        FLOAT_TYPEV4 X = FLOAT_TYPEV4(0); \
++        uint32_t xcol; \
++        if (c < Bc && fa_kv_index((JJ) * Bc + c, xcol)) { \
++            if (DECODE) { \
++                uint coord = xcol * STRIDE * BS + 4 * d; \
++                X = dequantize4(coord / BS, coord % BS, OFF, BIDX); \
++            } else { \
++                X = LOADFN(OFF / 4 + xcol * STRIDE / 4 + d); \
++            } \
++        } \
++        REGS[it] = X; \
++    }
++#define FA_STORE_REGS(REGS, ITERS, HS) \
++    [[unroll]] for (uint32_t it = 0; it < ITERS; ++it) { \
++        const uint32_t e = it * WorkGroupSize + tid; \
++        if (e / (HS / 4) < Bc) { \
++            kvsh[(e / (HS / 4)) * kvsh_stride + e % (HS / 4)] = REGS[it]; \
++        } \
++    }
++#endif
++
+     [[dont_unroll]]
+     for (uint32_t j = start_j; j < end_j; ++j) {
+         if (MASK_ENABLE) {
+@@ -287,6 +358,15 @@ void main() {
+         if (SHMEM_STAGING != 0) {
+             barrier();
+ #ifndef MMQ
++            if (prefetch) {
++                if (kpre_j != j) {
++                    FA_LOAD_KV_REGS(kpre, k_stage_iters, HSK, j, USE_DECODE_K, BLOCK_SIZE_K, k_offset, k_stride, BINDING_IDX_K, fa_load_k4)
++                }
++                FA_STORE_REGS(kpre, k_stage_iters, HSK)
++                barrier();
++                // V of this block is loaded while S is computed
++                FA_LOAD_KV_REGS(vpre, v_stage_iters, HSV, j, USE_DECODE_V, BLOCK_SIZE_V, v_offset, v_stride, BINDING_IDX_V, fa_load_v4)
++            } else
+             [[unroll]] for (uint32_t idx = 0; idx < Bc * HSK / 4; idx += gl_WorkGroupSize.x) {
+                 uint32_t d = (idx + tid) % (HSK / 4);
+                 uint32_t c = (idx + tid) / (HSK / 4);
+@@ -300,11 +380,15 @@ void main() {
+                             uint iqs = (coord % BLOCK_SIZE_K);
+                             K_Tf = dequantize4(ib, iqs, k_offset, BINDING_IDX_K);
+                         } else {
+-                            K_Tf = FLOAT_TYPEV4(data_kv4[k_offset / 4 + kcol * k_stride / 4 + d]);
++                            K_Tf = fa_load_k4(k_offset / 4 + kcol * k_stride / 4 + d);
+                         }
+                     }
+ 
+-                    kvsh[c * kvsh_stride + d] = K_Tf;
++                    if (FA_OPT_F32QK) {
++                        ksh32[c * qf_stride + d] = vec4(K_Tf);
++                    } else {
++                        kvsh[c * kvsh_stride + d] = K_Tf;
++                    }
+                 }
+             }
+ #else // MMQ
+@@ -327,6 +411,9 @@ void main() {
+                 }
+             }
+ #endif // MMQ
++#ifndef MMQ
++            if (!prefetch)
++#endif
+             barrier();
+         }
+ 
+@@ -336,8 +423,13 @@ void main() {
+         if (HSK_per_thread / 4 > 4) {
+             [[unroll]] for (uint32_t d = 0; d < HSK_per_thread / 4; ++d) {
+                 FLOAT_TYPEV4 Q_cache[rows_per_thread];
++                vec4 Q_cache32[rows_per_thread];
+                 [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
+-                    Q_cache[r] = Qf[tile_row(r) * qf_stride + d * D_split + d_tid];
++                    if (FA_OPT_F32QK) {
++                        Q_cache32[r] = Qf32[tile_row(r) * qf_stride + d * D_split + d_tid];
++                    } else {
++                        Q_cache[r] = FA_Q(r, d);
++                    }
+                 }
+ 
+                 [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
+@@ -347,20 +439,33 @@ void main() {
+                         continue;
+                     }
+ 
+-                    FLOAT_TYPEV4 K_Tf;
++                    FLOAT_TYPEV4 K_Tf = FLOAT_TYPEV4(0);
++                    vec4 K32 = vec4(0);
+                     if (SHMEM_STAGING != 0) {
+-                        K_Tf = kvsh[(c * cols_per_iter + col_tid) * kvsh_stride + (d * D_split + d_tid)];
++                        if (FA_OPT_F32QK) {
++                            K32 = ksh32[(c * cols_per_iter + col_tid) * qf_stride + (d * D_split + d_tid)];
++                        } else {
++                            K_Tf = kvsh[(c * cols_per_iter + col_tid) * kvsh_stride + (d * D_split + d_tid)];
++                        }
+                     } else if (USE_DECODE_K) {
+                         uint coord = kcol * k_stride * BLOCK_SIZE_K + 4 * (d * D_split + d_tid);
+                         uint ib = coord / BLOCK_SIZE_K;
+                         uint iqs = (coord % BLOCK_SIZE_K);
+                         K_Tf = dequantize4(ib, iqs, k_offset, BINDING_IDX_K);
+                     } else {
+-                        K_Tf = FLOAT_TYPEV4(data_kv4[k_offset / 4 + kcol * k_stride / 4 + d * D_split + d_tid]);
++                        K_Tf = fa_load_k4(k_offset / 4 + kcol * k_stride / 4 + d * D_split + d_tid);
++                    }
++                    if (FA_OPT_F32QK && SHMEM_STAGING == 0) {
++                        K32 = vec4(K_Tf);
+                     }
+                     K_Tf = kv_active ? K_Tf : FLOAT_TYPEV4(0);
++                    K32 = kv_active ? K32 : vec4(0);
+                     [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
+-                        Sf[r][c] = dot_product(Q_cache[r], K_Tf, Sf[r][c]);
++                        if (FA_OPT_F32QK) {
++                            Sf[r][c] = ACC_TYPE(fa_dot4_f32(Q_cache32[r], K32, float(Sf[r][c])));
++                        } else {
++                            Sf[r][c] = dot_product(Q_cache[r], K_Tf, Sf[r][c]);
++                        }
+                     }
+                 }
+             }
+@@ -373,20 +478,33 @@ void main() {
+                 }
+ 
+                 [[unroll]] for (uint32_t d = 0; d < HSK_per_thread / 4; ++d) {
+-                    FLOAT_TYPEV4 K_Tf;
++                    FLOAT_TYPEV4 K_Tf = FLOAT_TYPEV4(0);
++                    vec4 K32 = vec4(0);
+                     if (SHMEM_STAGING != 0) {
+-                        K_Tf = kvsh[(c * cols_per_iter + col_tid) * kvsh_stride + (d * D_split + d_tid)];
++                        if (FA_OPT_F32QK) {
++                            K32 = ksh32[(c * cols_per_iter + col_tid) * qf_stride + (d * D_split + d_tid)];
++                        } else {
++                            K_Tf = kvsh[(c * cols_per_iter + col_tid) * kvsh_stride + (d * D_split + d_tid)];
++                        }
+                     } else if (USE_DECODE_K) {
+                         uint coord = kcol * k_stride * BLOCK_SIZE_K + 4 * (d * D_split + d_tid);
+                         uint ib = coord / BLOCK_SIZE_K;
+                         uint iqs = (coord % BLOCK_SIZE_K);
+                         K_Tf = dequantize4(ib, iqs, k_offset, BINDING_IDX_K);
+                     } else {
+-                        K_Tf = FLOAT_TYPEV4(data_kv4[k_offset / 4 + kcol * k_stride / 4 + d * D_split + d_tid]);
++                        K_Tf = fa_load_k4(k_offset / 4 + kcol * k_stride / 4 + d * D_split + d_tid);
++                    }
++                    if (FA_OPT_F32QK && SHMEM_STAGING == 0) {
++                        K32 = vec4(K_Tf);
+                     }
+                     K_Tf = kv_active ? K_Tf : FLOAT_TYPEV4(0);
++                    K32 = kv_active ? K32 : vec4(0);
+                     [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
+-                        Sf[r][c] = dot_product(Qf[tile_row(r) * qf_stride + d * D_split + d_tid], K_Tf, Sf[r][c]);
++                        if (FA_OPT_F32QK) {
++                            Sf[r][c] = ACC_TYPE(fa_dot4_f32(Qf32[tile_row(r) * qf_stride + d * D_split + d_tid], K32, float(Sf[r][c])));
++                        } else {
++                            Sf[r][c] = dot_product(FA_Q(r, d), K_Tf, Sf[r][c]);
++                        }
+                     }
+                 }
+             }
+@@ -531,6 +649,11 @@ void main() {
+ 
+         if (SHMEM_STAGING != 0) {
+             barrier();
++#ifndef MMQ
++            if (prefetch) {
++                FA_STORE_REGS(vpre, v_stage_iters, HSV)
++            } else
++#endif
+             [[unroll]] for (uint32_t idx = 0; idx < Bc * HSV / 4; idx += gl_WorkGroupSize.x) {
+                 uint32_t d = (idx + tid) % (HSV / 4);
+                 uint32_t c = (idx + tid) / (HSV / 4);
+@@ -544,7 +667,7 @@ void main() {
+                             uint iqs = (coord % BLOCK_SIZE_V);
+                             V_Tf = dequantize4(ib, iqs, v_offset, BINDING_IDX_V);
+                         } else {
+-                            V_Tf = FLOAT_TYPEV4(data_vv4[v_offset / 4 + vcol * v_stride / 4 + d]);
++                            V_Tf = fa_load_v4(v_offset / 4 + vcol * v_stride / 4 + d);
+                         }
+                     }
+ 
+@@ -552,6 +675,13 @@ void main() {
+                 }
+             }
+             barrier();
++#ifndef MMQ
++            // K of the next block is loaded while P*V is computed
++            if (prefetch && j + 1 < end_j) {
++                FA_LOAD_KV_REGS(kpre, k_stage_iters, HSK, j + 1, USE_DECODE_K, BLOCK_SIZE_K, k_offset, k_stride, BINDING_IDX_K, fa_load_k4)
++                kpre_j = j + 1;
++            }
++#endif
+         }
+ 
+         [[unroll]] for (uint32_t c = 0; c < cols_per_thread; ++c) {
+@@ -577,11 +707,15 @@ void main() {
+                     uint iqs = (coord % BLOCK_SIZE_V);
+                     Vf = dequantize4(ib, iqs, v_offset, BINDING_IDX_V);
+                 } else {
+-                    Vf = FLOAT_TYPEV4(data_vv4[v_offset / 4 + vcol * v_stride / 4 + d * D_split + d_tid]);
++                    Vf = fa_load_v4(v_offset / 4 + vcol * v_stride / 4 + d * D_split + d_tid);
+                 }
+                 Vf = kv_active ? Vf : FLOAT_TYPEV4(0);
+                 [[unroll]] for (uint32_t r = 0; r < rows_per_thread; ++r) {
+-                    Of[r][d] += FLOAT_TYPEV4(Pf[r] * Vf);
++                    if (FA_OPT_PVFMA) {
++                        Of[r][d] = fma(FLOAT_TYPEV4(Pf[r]), Vf, Of[r][d]);
++                    } else {
++                        Of[r][d] += FLOAT_TYPEV4(Pf[r] * Vf);
++                    }
+                 }
+             }
+         }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
+index 8487988..33c82a4 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
+@@ -36,6 +36,17 @@ const bool FLIP            = (Flags & 64) != 0;
+ const bool FLIP_DIRECT     = (Flags & 128) != 0;
+ const bool USE_BIAS        = BiasBins != 0;
+ const bool USE_KV_ROWS     = (Flags & 512) != 0;
++// Experimental scalar-path options (dev knob GGML_VK_FA_OPT, bit n -> Flags bit 12+n)
++// U2: load f16 K/V as uvec2 so the driver can use 8-byte loads instead of four 2-byte loads
++const bool FA_OPT_U2       = (Flags & 4096) != 0;
++// PVFMA: accumulate O with an explicit fma instead of mul + add
++const bool FA_OPT_PVFMA    = (Flags & 8192) != 0;
++// PREFETCH: with shmem staging, load the next K/V block into registers while the current one is computed
++const bool FA_OPT_PREFETCH = (Flags & 16384) != 0;
++// F32QK: Q and staged K live in shared memory as f32, so the Q*K dot needs no per-use f16 -> f32 conversion
++const bool FA_OPT_F32QK    = (Flags & 32768) != 0;
++// QREG: each thread keeps its Q rows in registers for the whole KV loop instead of re-reading them from shared memory every block
++const bool FA_OPT_QREG     = (Flags & 65536) != 0;
+ const bool GATHER_KV       = USE_SPARSE || USE_KV_ROWS;
+ 
+ // Round up head sizes to a multiple of 16, for coopmat1/coopmat2 paths

@@ -1,0 +1,22 @@
+llama-perplexity.exe : ggml_vulkan: GGML_VK_WT_M=256,64,64,32,16,16,2,2,2,1,16
+At C:\Users\buzzv\igpu-hybrid\scripts\step6-ppl.ps1:34 char:12
++     $log = & .\llama-perplexity.exe -m $Model -dev Vulkan0 -ngl 99 -f ...
++            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ggml_vulkan: GG...6,16,2,2,2,1,16:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: GGML_VK_WT_L=256,128,128,32,64,64,2,4,4,1,64
+0.01.005.880 W load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. 
+its type will be overridden
+0.02.145.404 I cmn          init: llama threadpool init, n_threads = 6
+0.02.651.051 I 
+0.02.651.785 I system_info: n_threads = 6 (n_threads_batch = 6) / 12 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 
+| F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.02.651.978 I perplexity: tokenizing the input ..
+0.02.792.829 I perplexity: tokenization took 140.832 ms
+0.02.793.439 I perplexity: calculating perplexity over 30 chunks, n_ctx=2048, batch_size=2048, n_seq=1
+4.52 minutes
+[1]5.9881,[2]7.5866,[3]7.0683,[4]7.2417,[5]8.1902,[6]8.6380,[7]8.4629,[8]7.4761,[9]7.6218,[10]7.0359,[11]7.0640,[12]7.0281,[13]6.4542,[14]6.4488,[15]5.8951,[16]5.8345,[17]5.9246,[18]6.0368,[19]5.9095,[20]5.7786,[21]5.8157,[22]6.1357,[23]6.2161,[24]6.0256,[25]6.0667,[26]5.9545,[27]6.0099,[28]5.9691,[29]6.0210,[30]6.0478,
+0.11.845.780 I perplexity: 9.05 seconds per pass - ETA 3.56.441.828 I Final estimate: PPL = 6.0478 +/- 0.08977
+
+

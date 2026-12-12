@@ -293,3 +293,51 @@ Verdict:
   candidate change is small: enable shmem staging and d_split 16 for AMD GCN prefill at head size 128.
 - Remaining headroom: attention still runs at ~270 GFLOPS useful; the scalar shader does no register
   blocking over K like the matmul shader does. Other head sizes (64, 80, 96, 256) are untested.
+
+## Step 6: flash-attention shader changes, other head sizes
+
+Why: after Step 5, attention was still ~32 % of a 4096-token prefill at ~270 GFLOPS useful. A rough
+issue-rate estimate (922-instruction inner loop per 16x16 block, 4 waves, 7 CUs) put the Step 5 tile at
+~70 % of what the instruction count allows, so the lever is fewer instructions or fewer shared-memory
+accesses, not a different tile.
+
+Method: `GGML_VK_PIPELINE_ISA=<dir>` (dev patch) dumps the driver's compiled code through
+`VK_KHR_pipeline_executable_properties`; register and LDS counts come from the existing
+`GGML_VK_PIPELINE_STATS`. Each shader change sits behind a bit of `GGML_VK_FA_OPT` so one DLL serves both
+sides of every A/B; `fa_tune` checks every run against f64. `fa_tune --hs/--heads/--kv-heads/--layers`
+and `GGML_VK_FA_SCALAR_HS<n>` extend Step 5 to other head sizes.
+
+Findings:
+- f16vec4 SSBO reads compile to four `buffer_load_ushort` on this driver; Q (f32 vec4) gets
+  `buffer_load_dwordx4`. Reading K/V through a `uvec2` alias + `unpackFloat2x16` gives
+  `buffer_load_dwordx2`: attention 1.13x. Probably the compiler only assumes 2-byte alignment for 16-bit
+  arrays; other shaders reading f16 vectors from SSBOs on the AMD proprietary driver may lose the same.
+- Explicit `fma` for P*V turns `v_pk_mul_f16` + `v_pk_add_f16` into `v_pk_fma_f16`: +1.5 % only.
+- Q in registers (each thread's Q rows loaded once, not per KV block): 1.11x, same 128 VGPRs. With f16
+  accumulation the driver produces wrong results (NMSE ~5e-2 on ~160 tests) from the same source, so it is
+  on for f32 accumulation only; llama.cpp uses f32 accumulation for model attention.
+- Rejected: register prefetch of the next K/V block (VGPRs 128 -> 146, occupancy 2 -> 1 wave per SIMD,
+  0.73x; also slower on an 84-VGPR tile) and f32 Q/K in shared memory (0.40x). The kernel is limited by
+  shared-memory traffic and occupancy.
+- With the options, direct K/V reads beat shared-memory staging at head size 128; best tile
+  `8,16,2,128,16,0,0`: whole-prefill attention 10.2 s (stock) -> 3.8 s at pp4096 (2.68x).
+- Other head sizes, best tile + options vs stock (pp4096 attention): 64 2.51x, 80 2.44x, 96 3.11x,
+  256 26x. d_split 1 tiles all give wrong output; d_split 2 is ~10x slower and mostly wrong.
+- Head size 256 is a stock bug: at n_kv >= 1024 the default tile uses 16 rows, 252 VGPRs and 736 bytes of
+  scratch per thread, ~31x slower per call. llama.cpp caps rows at 8 for head sizes > 128 on Qualcomm
+  only; the same cap here (stock shader) gives 140 s -> 18.8 s (7.5x).
+
+End-to-end (`results\step6e2e-20261212-160908`, ~18-20 % background CPU load on all sides), TTFT stock ->
+step5 -> step6: pp512 2.29 -> 1.55 -> 1.52 s, pp2048 10.66 -> 6.99 -> 6.57 s, pp4096 26.43 -> 16.61 ->
+14.98 s (1.76x over stock). Decode unchanged. Perplexity at 2048 context 6.0478 -> 6.0456.
+`test-backend-ops -o FLASH_ATTN_EXT`: 5977/6050 with options, options + tile, and the Q-register option
+alone, identical failing set to stock (`results\step6-tests`).
+
+Verdict:
+- Three upstream candidates, smallest first: (1) cap block_rows at 8 for head size > 128 on AMD GCN
+  (one line, 7.5x attention at head size 256 for long prompts, a correctness-neutral bug fix); (2) uvec2
+  loads for f16 K/V in the scalar FA shader (needs a check on RADV and other AMD/Intel drivers, it might be
+  neutral there); (3) Q in registers for f32 accumulation. Tile defaults for GCN come after, with numbers
+  from more machines.
+- Not checked end to end: models with head size 64/80/96/256 (only their attention shapes were timed, with
+  synthetic data). A Gemma model would confirm the head-size-256 fix in a real prefill.
