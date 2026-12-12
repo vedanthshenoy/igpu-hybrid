@@ -248,4 +248,4 @@ split with a once-calibrated ratio beats per-matmul row splitting and work-steal
 Steps 4-6 (kernel tiles and shader changes) give more than the split and should land first; the split's gain must be
 re-measured on top of the tuned kernels.
 
-`notes\upstream-issue-draft.md`: a draft llama.cpp issue with the Step 4-6 findings (not posted).
+`notes\upstream-issue-draft.md`: the text of llama.cpp issue [#34519](https://github.com/ggml-org/llama.cpp/issues/34519) (head size 256 spill, plus the Step 4-6 findings).
