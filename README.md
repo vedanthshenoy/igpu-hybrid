@@ -7,7 +7,9 @@ before any RFC is written. Short answer: yes, by 16-25 % with a tensor-parallel 
 the flash-attention tile (Step 5) and three small flash-attention shader changes (Step 6) make prefill
 **1.51-1.76x faster** than stock llama.cpp, with the same output (TTFT for a 4096-token prompt:
 26.4 s -> 15.0 s). Step 6 also finds a stock bug that makes attention ~26x slower than it needs to be at
-head size 256 (Gemma-style models) on this GPU.
+head size 256 (Gemma-style models) on this GPU. Step 7 confirms it on real models: Gemma-2-2B prefill of
+4096 tokens is **5.5x faster** (173 s -> 31 s; the one-line cap alone gives 3.9x), Llama-3.2-1B 1.45-1.70x,
+perplexity unchanged.
 
 Machine: Ryzen 5 5600H (6C/12T) + Vega 7 iGPU (`Vulkan0`), 8 GB single-channel DDR4-3200.
 Binaries and model come from `C:\Users\buzzv\igpu-lab` (llama.cpp b13083 prebuilt, Qwen2.5-1.5B Q4_K_M).
@@ -239,6 +241,49 @@ powershell -ExecutionPolicy Bypass -File scripts\step5-fa-sweep.ps1 -Opt 19 -Hs 
 powershell -ExecutionPolicy Bypass -File scripts\step6-opt-ab.ps1 -Opts 0,1,3,19          # shader options A/B (results\step6-shader)
 powershell -ExecutionPolicy Bypass -File scripts\step6-e2e.ps1 -FaTile6 8,16,2,128,16,0,0   # stock vs step5 vs step6
 powershell -ExecutionPolicy Bypass -File scripts\step6-ppl.ps1 -FaTile6 8,16,2,128,16,0,0   # perplexity A/B
+```
+
+## Step 7: real models with other head sizes - `scripts\step7-models.ps1`
+
+Steps 5-6 tuned head sizes 64 and 256 on synthetic, model-shaped data. Step 7 checks them on real models
+(bartowski Q4_K_M GGUFs) with llama-bench and llama-perplexity, same DLL, only env vars change:
+**stock** (no knobs), **cap** (only `GGML_VK_FA_SCALAR_HS256=8`, the block_rows cap proposed upstream in
+[#34519](https://github.com/ggml-org/llama.cpp/issues/34519)) and **tuned** (Step 4 matmul tiles + the Step 6
+head-size tile + `GGML_VK_FA_OPT=19`). Medians of 3 rotated rounds; background load 3-9 % except one round
+at 21 % (tuned, Gemma round 1, same numbers as rounds 2-3).
+
+**Gemma-2-2B-it** (head size 256, 3 rounds x 1 rep; `results\step7-gemma2-2b-20261213-031128`):
+
+| prompt tokens | stock t/s | cap t/s | tuned t/s | cap vs stock | tuned vs stock | TTFT stock | TTFT cap | TTFT tuned |
+|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| 512 | 147.4 | 149.1 | 206.4 | 1.01x | 1.40x | 3.47 s | 3.43 s | 2.48 s |
+| 1024 | 75.7 | 137.5 | 194.8 | 1.82x | 2.57x | 13.52 s | 7.45 s | 5.26 s |
+| 2048 | 43.0 | 119.1 | 166.8 | 2.77x | 3.88x | 47.65 s | 17.20 s | 12.28 s |
+| 4096 | 23.7 | 93.0 | 130.3 | 3.93x | **5.50x** | 172.97 s | 44.02 s | 31.43 s |
+| decode (tg64) | 10.3 | 10.5 | 10.2 | 1.02x | 0.99x | | | |
+
+Perplexity (2048 context, 10 chunks): stock 8.3574, cap 8.3574 (identical), tuned 8.3561, +/- 0.25.
+The stock slowdown starts exactly where the bug predicts: at 1024 tokens n_kv reaches 1024 and block_rows
+goes to 16, so stock prefill drops from 147 to 76 t/s. The cap alone removes most of it.
+
+**Llama-3.2-1B-Instruct** (head size 64, 3 rounds x 2 reps; `results\step7-llama32-1b-20261213-025658`):
+
+| prompt tokens | stock t/s | tuned t/s | speedup | TTFT stock | TTFT tuned |
+|--:|--:|--:|--:|--:|--:|
+| 512 | 315.7 | 457.0 | 1.45x | 1.62 s | 1.12 s |
+| 1024 | 294.4 | 443.4 | 1.51x | 3.48 s | 2.31 s |
+| 2048 | 261.1 | 413.6 | 1.58x | 7.84 s | 4.95 s |
+| 4096 | 210.0 | 357.5 | **1.70x** | 19.51 s | 11.46 s |
+| decode (tg64) | 22.6 | 22.3 | 0.99x | | |
+
+Perplexity (2048 context, 20 chunks): stock 8.8052, tuned 8.8022, +/- 0.18.
+
+So the Qwen result (1.51-1.76x) carries over to head size 64, and Gemma-style models gain far more because
+stock hits the spill. Decode is unchanged everywhere.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\step7-models.ps1 -Model <gemma-2-2b-it-Q4_K_M.gguf> -Hs 256 -FaTile 8,16,4,256,16,1,0 -Cap 8 -Tag gemma2-2b -Reps 1 -Chunks 10
+powershell -ExecutionPolicy Bypass -File scripts\step7-models.ps1 -Model <Llama-3.2-1B-Instruct-Q4_K_M.gguf> -Hs 64 -FaTile 8,32,4,256,8,0,0 -Tag llama32-1b
 ```
 
 ## Design notes

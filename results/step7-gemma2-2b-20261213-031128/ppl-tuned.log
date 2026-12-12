@@ -1,0 +1,23 @@
+llama-perplexity.exe : ggml_vulkan: GGML_VK_WT_M=256,64,64,32,16,16,2,2,2,1,16
+At C:\Users\buzzv\igpu-hybrid\scripts\step7-models.ps1:98 char:16
++ ...      $log = & .\llama-perplexity.exe -m $Model -dev $Dev -ngl 99 -fa  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ggml_vulkan: GG...6,16,2,2,2,1,16:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: GGML_VK_WT_L=256,128,128,32,64,64,2,4,4,1,64
+0.00.813.348 W load: control-looking token:    213 '</s>' was not control-type; this is probably a bug in the model. 
+its type will be overridden
+0.03.594.187 I cmn          init: llama threadpool init, n_threads = 6
+0.04.440.016 I 
+0.04.440.093 I system_info: n_threads = 6 (n_threads_batch = 6) / 12 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 
+| F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.04.440.254 I perplexity: tokenizing the input ..
+0.06.355.520 I perplexity: tokenization took 1915.23 ms
+0.06.356.257 I perplexity: calculating perplexity over 10 chunks, n_ctx=2048, batch_size=2048, n_seq=1
+0.06.397.682 W ggml_vulkan: Failed to allocate pinned memory
+3.38 minutes
+[1]5.7387,[2]6.7277,[3]7.5282,[4]8.0373,[5]8.9470,[6]9.4788,[7]8.9556,[8]8.6216,[9]8.1416,[10]8.3561,
+0.26.667.353 I perplexity: 20.31 seconds per pass - ETA 4.05.299.195 I Final estimate: PPL = 8.3561 +/- 0.25106
+
+

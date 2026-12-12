@@ -1,0 +1,21 @@
+llama-perplexity.exe : 0.00.610.246 W load: control-looking token:    213 '</s>' was not control-type; this is 
+probably a bug in the model. its type will be overridden
+At C:\Users\buzzv\igpu-hybrid\scripts\step7-models.ps1:98 char:16
++ ...      $log = & .\llama-perplexity.exe -m $Model -dev $Dev -ngl 99 -fa  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (0.00.610.246 W ...l be overridden:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+0.03.472.668 I cmn          init: llama threadpool init, n_threads = 6
+0.03.622.649 I 
+0.03.622.703 I system_info: n_threads = 6 (n_threads_batch = 6) / 12 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 
+| F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.03.622.855 I perplexity: tokenizing the input ..
+0.05.168.366 I perplexity: tokenization took 1545.33 ms
+0.05.168.962 I perplexity: calculating perplexity over 10 chunks, n_ctx=2048, batch_size=2048, n_seq=1
+0.05.205.214 W ggml_vulkan: Failed to allocate pinned memory
+3.40 minutes
+[1]5.7447,[2]6.7285,[3]7.5203,[4]8.0316,[5]8.9475,[6]9.4801,[7]8.9539,[8]8.6184,[9]8.1404,[10]8.3574,
+0.25.652.339 I perplexity: 20.48 seconds per pass - ETA 4.51.351.569 I Final estimate: PPL = 8.3574 +/- 0.25113
+
+

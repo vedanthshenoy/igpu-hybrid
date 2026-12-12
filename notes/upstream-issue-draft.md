@@ -87,3 +87,29 @@ At head size 256, the block_rows cap alone gives 18.8 s; the rest comes from the
 </details>
 
 _Written with Claude Code_
+
+
+---
+
+## Follow-up comment (draft, not posted yet)
+
+Real-model numbers for the head size 256 case, as promised. Gemma-2-2B-it Q4_K_M (bartowski), same machine and DLL, `llama-bench -fa 1 -ub 512`, median of 3 rotated rounds. "cap" is only `block_rows <= 8` for head size 256, nothing else changed:
+
+| prompt tokens | stock t/s | cap t/s | speedup | TTFT stock | TTFT cap |
+|--:|--:|--:|--:|--:|--:|
+| 512 | 147.4 | 149.1 | 1.01x | 3.5 s | 3.4 s |
+| 1024 | 75.7 | 137.5 | 1.82x | 13.5 s | 7.5 s |
+| 2048 | 43.0 | 119.1 | 2.77x | 47.7 s | 17.2 s |
+| 4096 | 23.7 | 93.0 | 3.93x | 173.0 s | 44.0 s |
+| tg64 | 10.3 | 10.5 | 1.02x | | |
+
+The drop starts at 1024 tokens, right where n_kv reaches 1024 and block_rows switches to 16. Perplexity at 2048 context is bit-identical between stock and cap (8.3574 +/- 0.25, 10 chunks), so it only changes speed.
+
+<details>
+<summary>With the other changes from the issue too</summary>
+
+With the matmul tile, the FA tile and the shader changes on top, Gemma-2-2B goes to 130.3 t/s at 4096 tokens (5.5x over stock, TTFT 31 s), PPL 8.3561. Llama-3.2-1B Q4_K_M (head size 64) goes from 210.0 to 357.5 t/s at 4096 tokens (1.70x, 1.45x at 512), PPL 8.8052 -> 8.8022. Decode is unchanged in both. Raw results: `results/step7-*` in the igpu-hybrid repo.
+
+</details>
+
+_Written with Claude Code_

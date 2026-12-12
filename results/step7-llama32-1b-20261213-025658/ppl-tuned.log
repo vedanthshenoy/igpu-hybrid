@@ -1,0 +1,20 @@
+llama-perplexity.exe : ggml_vulkan: GGML_VK_WT_M=256,64,64,32,16,16,2,2,2,1,16
+At C:\Users\buzzv\igpu-hybrid\scripts\step7-models.ps1:98 char:16
++ ...      $log = & .\llama-perplexity.exe -m $Model -dev $Dev -ngl 99 -fa  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ggml_vulkan: GG...6,16,2,2,2,1,16:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ggml_vulkan: GGML_VK_WT_L=256,128,128,32,64,64,2,4,4,1,64
+0.01.486.987 I cmn          init: llama threadpool init, n_threads = 6
+0.01.887.714 I 
+0.01.887.967 I system_info: n_threads = 6 (n_threads_batch = 6) / 12 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 
+| F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.01.887.993 I perplexity: tokenizing the input ..
+0.01.944.538 I perplexity: tokenization took 56.529 ms
+0.01.944.676 I perplexity: calculating perplexity over 20 chunks, n_ctx=2048, batch_size=2048, n_seq=1
+2.10 minutes
+[1]7.6209,[2]9.8743,[3]9.3284,[4]10.0766,[5]11.5052,[6]11.6959,[7]11.4750,[8]10.8396,[9]11.0127,[10]10.2800,[11]11.0996,[12]11.1860,[13]10.4515,[14]10.1591,[15]9.1650,[16]9.0850,[17]9.1283,[18]9.3988,[19]9.0872,[20]8.8022,
+0.08.282.131 I perplexity: 6.34 seconds per pass - ETA 1.58.830.332 I Final estimate: PPL = 8.8022 +/- 0.17768
+
+
