@@ -91,7 +91,7 @@ _Written with Claude Code_
 
 ---
 
-## Follow-up comment (draft, not posted yet)
+## Follow-up comment (posted 2026-12-13: https://github.com/ggml-org/llama.cpp/issues/34519#issuecomment-7668477808)
 
 Real-model numbers for the head size 256 case, as promised. Gemma-2-2B-it Q4_K_M (bartowski), same machine and DLL, `llama-bench -fa 1 -ub 512`, median of 3 rotated rounds. "cap" is only `block_rows <= 8` for head size 256, nothing else changed:
 
