@@ -9,7 +9,8 @@ the flash-attention tile (Step 5) and three small flash-attention shader changes
 26.4 s -> 15.0 s). Step 6 also finds a stock bug that makes attention ~26x slower than it needs to be at
 head size 256 (Gemma-style models) on this GPU. Step 7 confirms it on real models: Gemma-2-2B prefill of
 4096 tokens is **5.5x faster** (173 s -> 31 s; the one-line cap alone gives 3.9x), Llama-3.2-1B 1.45-1.70x,
-perplexity unchanged.
+perplexity unchanged. Step 8 removes a driver artifact in the matmul inner loop and brings Qwen2.5-1.5B to
+**1.74-1.96x** over stock (TTFT for 4096 tokens: 26.2 s -> 13.4 s), bit-identical perplexity.
 
 Machine: Ryzen 5 5600H (6C/12T) + Vega 7 iGPU (`Vulkan0`), 8 GB single-channel DDR4-3200.
 Binaries and model come from `C:\Users\buzzv\igpu-lab` (llama.cpp b13083 prebuilt, Qwen2.5-1.5B Q4_K_M).
@@ -284,6 +285,47 @@ stock hits the spill. Decode is unchanged everywhere.
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\step7-models.ps1 -Model <gemma-2-2b-it-Q4_K_M.gguf> -Hs 256 -FaTile 8,16,4,256,16,1,0 -Cap 8 -Tag gemma2-2b -Reps 1 -Chunks 10
 powershell -ExecutionPolicy Bypass -File scripts\step7-models.ps1 -Model <Llama-3.2-1B-Instruct-Q4_K_M.gguf> -Hs 64 -FaTile 8,32,4,256,8,0,0 -Tag llama32-1b
+```
+
+## Step 8: matmul accumulators the driver kept splitting - `scripts\step8-e2e.ps1`
+
+A profile of the Step 6 configuration (4096-token prompt) showed matmuls still at 67 % of prefill time, and ffn_down
+(K=8960) ~30 % slower than ffn_up for the same work. The ISA dump (`GGML_VK_PIPELINE_ISA`) answered why:
+
+- On this GPU llama.cpp already multiplies in packed fp16 (`v_pk_fma_f16`, f16 accumulation), so the ceiling is the
+  3.2 TFLOPS fp16 peak: ffn_up ran at 34 % of it, ffn_down at 24 %.
+- In the large tile's inner loop only 64 of 208 instructions were FMAs. At the loop back-edge the driver splits every
+  packed `f16vec2` accumulator into two 16-bit halves (64 `v_mov_b32 ... WORD_0/WORD_1`) and repacks them at the top
+  of the next iteration (32 `v_pack_b32_f16`): pure overhead, the same kind of driver weakness as the split 16-bit loads
+  in Step 6.
+
+Fix (`GGML_VK_MM_OPT=1`, a new spec constant in `mul_mm.comp`): keep the accumulators in `uint` across the loop and
+bitcast them to `f16vec2` only for the FMA (`unpackFloat2x16` / `packFloat2x16`, free). Same arithmetic, same results.
+The inner loop drops to 113 instructions, VGPRs 107 -> 99, and ffn_down goes from 16.9 to 10.9 ms (**1.55x**,
+831 -> 1289 GFLOPS). With that fixed, the large tile is now also the faster one for every weight with >= 1024 rows, so
+the tile rule becomes `GGML_VK_WT_L_MIN_M=1024` (rows) instead of `GGML_VK_WT_L_MIN_K=8192`. All matmuls of one
+512-token ubatch: 1289 -> 1048 ms (**1.23x**). MUL_MAT 2928/2928 and MUL_MAT_ID 1506/1506 tests pass.
+Details and ISA: `results\step8-matmul`.
+
+End-to-end on Qwen2.5-1.5B (3 rotated rounds x 2 reps, medians; `results\step8e2e-qwen15b-20261213-134622`):
+
+| prompt tokens | stock t/s | step6 t/s | step8 t/s | step8 vs stock | step8 vs step6 | TTFT stock | TTFT step6 | TTFT step8 |
+|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| 512 | 226.0 | 344.4 | 392.3 | **1.74x** | 1.14x | 2.27 s | 1.49 s | 1.31 s |
+| 1024 | 217.8 | 340.7 | 391.9 | **1.80x** | 1.15x | 4.70 s | 3.01 s | 2.61 s |
+| 2048 | 194.4 | 317.6 | 362.4 | **1.86x** | 1.14x | 10.53 s | 6.45 s | 5.65 s |
+| 4096 | 156.6 | 275.5 | 306.3 | **1.96x** | 1.11x | 26.16 s | 14.87 s | 13.37 s |
+| decode (tg64) | 18.65 | 18.78 | 18.66 | 1.00x | 0.99x | | | |
+
+Every round ranks step8 > step6 > stock at every prompt length. Perplexity at 2048 context (30 chunks): 6.0456 for
+both step6 and step8, bit-identical.
+
+To reproduce: `GGML_VK_WT_M` and `GGML_VK_WT_L` as in Step 4, `GGML_VK_WT_L_MIN_M=1024` (instead of
+`GGML_VK_WT_L_MIN_K`), `GGML_VK_MM_OPT=1`, plus the Step 6 attention variables.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\step8-e2e.ps1     # stock vs step6 vs step8 + perplexity
+python tools\isaloops.py results\step8-matmul\isa-ltile-opt0.txt    # instruction mix of the inner loops
 ```
 
 ## Design notes

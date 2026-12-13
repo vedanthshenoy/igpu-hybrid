@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index c5cf921..1aa9229 100644
+index c5cf921..1401a8d 100644
 --- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 @@ -791,9 +791,14 @@ static void ggml_vk_create_pipeline_func(vk_device& device, vk_pipeline& pipelin
@@ -132,7 +132,45 @@ index c5cf921..1aa9229 100644
          const bool use_cm1_int = device->coopmat_int_support &&
                                   (device->architecture == AMD_RDNA3 || device->architecture == AMD_RDNA4);
  
-@@ -3245,6 +3336,13 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -2649,17 +2740,27 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+     }
+ #endif
+ 
+-    auto const &ggml_vk_mul_mm_spec = [&device](std::vector<uint32_t> spec, bool aligned) {
++    // dev knob: GGML_VK_MM_OPT=<bits> sets constantID=16 (MM_OPT) of the scalar matmul shaders
++    static const uint32_t mm_opt = getenv("GGML_VK_MM_OPT") ? (uint32_t) strtoul(getenv("GGML_VK_MM_OPT"), nullptr, 0) : 0u;
++    auto const &mm_opt_spec = [&device](std::vector<uint32_t> & spec) {
++        if (mm_opt != 0 && !device->coopmat_support) {
++            spec.resize(16, 0u);  // ids 12-15 are unused or default to 0 in the scalar shader
++            spec.push_back(mm_opt);
++        }
++    };
++
++    auto const &ggml_vk_mul_mm_spec = [&device, &mm_opt_spec](std::vector<uint32_t> spec, bool aligned) {
+         spec.push_back(aligned ? 1u : 0u);  // constantID=11: ALIGNED
+         if (device->vendor_id == VK_VENDOR_ID_INTEL && device->coopmat_support &&
+             device->driver_id == vk::DriverId::eIntelProprietaryWindows) {
+             spec.push_back(0u);  // constantID=12: SHMEM_STRIDE_PAD = 0
+             spec.push_back(1u);  // constantID=13: APPLY_SLM_A_RESHAPE = true
+         }
++        mm_opt_spec(spec);
+         return spec;
+     };
+ 
+-    auto const &ggml_vk_mul_mm_spec_quant = [&device](std::vector<uint32_t> spec, bool aligned, uint32_t type) {
++    auto const &ggml_vk_mul_mm_spec_quant = [&device, &mm_opt_spec](std::vector<uint32_t> spec, bool aligned, uint32_t type) {
+         spec.push_back(aligned ? 1u : 0u);  // constantID=11: ALIGNED
+         spec.push_back(type);               // constantID=12: MmTypeA
+         if (device->vendor_id == VK_VENDOR_ID_INTEL && device->coopmat_support &&
+@@ -2667,6 +2768,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             spec.push_back(0u);  // constantID=13: SHMEM_STRIDE_PAD = 0
+             spec.push_back(1u);  // constantID=14: APPLY_SLM_A_RESHAPE = true
+         }
++        mm_opt_spec(spec);
+         return spec;
+     };
+ 
+@@ -3245,6 +3347,13 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
                  sg_create_quant({type, GGML_TYPE_F32, false, true},  tc_mmq, "matmul_quant_f32_f16acc", SPV_DOT2_F16ACC(matmul_quant_f32), sizeof(vk_mat_mat_push_constants), 3);
                  sg_create_quant({type, GGML_TYPE_F32, false, false}, tc_mmq, "matmul_quant_f32",        SPV_DOT2(matmul_quant_f32),        sizeof(vk_mat_mat_push_constants), 3);
              }
@@ -146,7 +184,7 @@ index c5cf921..1aa9229 100644
      #define X_SG(TYPE, tstr) \
              sg_create({TYPE, GGML_TYPE_F32, false, true},  tc_mmq, "matmul_" #tstr "_f32_f16acc", SPV_DOT2_F16ACC(matmul_##tstr##_f32), sizeof(vk_mat_mat_push_constants), 3); \
              sg_create({TYPE, GGML_TYPE_F32, false, false}, tc_mmq, "matmul_" #tstr "_f32",        SPV_DOT2(matmul_##tstr##_f32),        sizeof(vk_mat_mat_push_constants), 3);
-@@ -3492,7 +3590,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -3492,7 +3601,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
              return 0;
          };
      } else {
@@ -155,17 +193,20 @@ index c5cf921..1aa9229 100644
                                            const std::vector<vk_matmul_pipeline_pair>& configs) -> uint32_t {
              if (configs.size() <= 1) return 0;
              for (uint32_t i = 0; i < configs.size(); ++i) {
-@@ -3503,6 +3601,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+@@ -3503,6 +3612,12 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
              if (last == 0 || m <= 32 || n <= 32) return 0;
              if (last == 1) return 1;
              if (m <= 64 || n <= 64) return 1;
 +            // dev knob: use the large tile only from this k up
 +            static const uint32_t l_min_k = getenv("GGML_VK_WT_L_MIN_K") ? (uint32_t)strtoul(getenv("GGML_VK_WT_L_MIN_K"), nullptr, 10) : 0;
 +            if (k != 0 && k < l_min_k) return 1;
++            // dev knob: use the large tile only from this m (weight rows) up
++            static const uint32_t l_min_m = getenv("GGML_VK_WT_L_MIN_M") ? (uint32_t)strtoul(getenv("GGML_VK_WT_L_MIN_M"), nullptr, 10) : 0;
++            if (m < l_min_m) return 1;
              return last;
          };
          device->matmul_id_tile_selector = device->matmul_tile_selector;
-@@ -7241,9 +7342,9 @@ static const std::vector<vk_matmul_pipeline_pair> * ggml_vk_get_mul_mat_mat_pipe
+@@ -7241,9 +7356,9 @@ static const std::vector<vk_matmul_pipeline_pair> * ggml_vk_get_mul_mat_mat_pipe
  
  static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * ctx,
          const std::vector<vk_matmul_pipeline_pair>& configs,
@@ -177,7 +218,7 @@ index c5cf921..1aa9229 100644
      if (idx >= configs.size()) idx = (uint32_t)configs.size() - 1;
      if (aligned && configs[idx].aligned) {
          return configs[idx].aligned;
-@@ -7253,9 +7354,9 @@ static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * c
+@@ -7253,9 +7368,9 @@ static vk_pipeline ggml_vk_guess_matmul_pipeline_map(ggml_backend_vk_context * c
  
  static uint32_t ggml_vk_guess_matmul_pipeline_align_map(ggml_backend_vk_context * ctx,
          const std::vector<vk_matmul_pipeline_pair>& configs,
@@ -189,7 +230,7 @@ index c5cf921..1aa9229 100644
      if (idx >= configs.size()) idx = (uint32_t)configs.size() - 1;
      return configs[idx].align;
  }
-@@ -7602,7 +7703,9 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7602,7 +7717,9 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
      const bool can_quantize_y = (ctx->device->integer_dot_product || ctx->device->coopmat_int_support) &&
                                  src1->type == GGML_TYPE_F32 && ggml_is_contiguous(src1) && (ne11 * ne10) % 4 == 0 && ggml_vk_src1_prec_allows_q8(dst);
      // coopmat shaders are fast enough that memory bandwidth reduction from f16 activations helps
@@ -200,7 +241,7 @@ index c5cf921..1aa9229 100644
  
      const ggml_type y_kernel_type = ggml_vk_mul_mat_b_type(ctx, src0->type, src1, f16_type,
                                          ggml_prec_get_acc(dst), false, can_quantize_y, prefer_f16_b);
-@@ -7646,7 +7749,7 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7646,7 +7763,7 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
          ((ne02*ne03 == 1 || stride_batch_x % matmul_fp16_vector_width == 0) &&
           (ne12*ne13 == 1 || stride_batch_y % matmul_fp16_vector_width == 0));
      const bool can_align = !quantize_y && ne01 > 8 && ne11 > 8 && batch_aligned;
@@ -209,7 +250,7 @@ index c5cf921..1aa9229 100644
      const bool aligned = can_align && ne10 == kpad;
      const bool aligned_k_tail = can_align && f16_cm1 && ne10 % matmul_fp16_vector_width == 0;
      const bool needs_64b_indexing = ggml_nbytes(src0) > ctx->device->properties.limits.maxStorageBufferRange;
-@@ -7655,13 +7758,13 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+@@ -7655,13 +7772,13 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
          use_stream_k = false;
      }
  
@@ -225,7 +266,7 @@ index c5cf921..1aa9229 100644
      }
  
      if (needs_64b_indexing) {
-@@ -9393,6 +9496,13 @@ bool ggml_vk_flash_attn_scalar_shmem_support(const vk_device& device, const vk_f
+@@ -9393,6 +9510,13 @@ bool ggml_vk_flash_attn_scalar_shmem_support(const vk_device& device, const vk_f
          kvsh = params.shmem_staging ? Bc * (D / 4 + 1) * 4 * float_type_size : 4 * float_type_size;
  
          kblocksh_size = 0;
@@ -570,3 +611,61 @@ index 8487988..33c82a4 100644
  const bool GATHER_KV       = USE_SPARSE || USE_KV_ROWS;
  
  // Round up head sizes to a multiple of 16, for coopmat1/coopmat2 paths
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm.comp b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm.comp
+index 970ea7a..dcb8351 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm.comp
+@@ -212,6 +212,13 @@ const bool APPLY_SLM_A_RESHAPE = false;
+ #ifndef MUL_MAT_ID
+ layout(constant_id = 15) const bool stream_k = false;
+ #endif
++// dev option bits, set by GGML_VK_MM_OPT on the host
++layout(constant_id = 16) const uint MM_OPT = 0;
++#if !defined(COOPMAT) && defined(ACC_F16) && defined(FLOAT16)
++#define MM_HAS_U32ACC 1
++// bit 1: keep the f16 accumulators in uint across the k loop; the AMD proprietary compiler splits f16vec2 loop values into halves and repacks them every iteration
++const bool mm_u32acc = (MM_OPT & 1u) != 0;
++#endif
+ #define SHMEM_STRIDE (BK / 2 + SHMEM_STRIDE_PAD)
+ 
+ shared FLOAT_TYPEV2 buf_a[BM * SHMEM_STRIDE];
+@@ -398,6 +405,12 @@ void main() {
+     [[unroll]] for (uint i = 0; i < WMITER*TM*WNITER*TN/2; i++) {
+         sums[i] = ACC_TYPEV2(0.0f, 0.0f);
+     }
++#ifdef MM_HAS_U32ACC
++    uint sums_u[mm_u32acc ? WMITER * TM * WNITER * TN/2 : 1];
++    [[unroll]] for (uint i = 0; i < sums_u.length(); i++) {
++        sums_u[i] = 0u;
++    }
++#endif
+ #endif
+ 
+     for (uint block = start_k; block < end_k; block += BK) {
+@@ -469,6 +482,11 @@ void main() {
+                         [[unroll]] for (uint cr = 0; cr < TM / 2; cr++) {
+                             // [WNITER][TN][WMITER][TM / 2] -> [wsic][cc][wsir][cr]
+                             const uint sums_idx = (wsic * TN + cc) * WMITER * (TM / 2) + wsir * (TM / 2) + cr;
++#ifdef MM_HAS_U32ACC
++                            if (mm_u32acc) {
++                                sums_u[sums_idx] = packFloat2x16(dot_product_v2(cache_a[wsir * TM + 2 * cr], cache_a[wsir * TM + 2 * cr + 1], cache_b, unpackFloat2x16(sums_u[sums_idx])));
++                            } else
++#endif
+                             sums[sums_idx] = dot_product_v2(cache_a[wsir * TM + 2 * cr], cache_a[wsir * TM + 2 * cr + 1], cache_b, sums[sums_idx]);
+                         }
+                     }
+@@ -481,6 +499,14 @@ void main() {
+         barrier();
+     }
+ 
++#ifdef MM_HAS_U32ACC
++    if (mm_u32acc) {
++        [[unroll]] for (uint i = 0; i < WMITER*TM*WNITER*TN/2; i++) {
++            sums[i] = unpackFloat2x16(sums_u[i]);
++        }
++    }
++#endif
++
+ #if defined(ACC_TYPE_MAX)
+ #ifdef COOPMAT
+     [[unroll]] for (uint j = 0; j < cms_per_row * cms_per_col; j++) {
